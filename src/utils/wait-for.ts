@@ -102,6 +102,9 @@ export var isPortOpen = async (port: number, host?: string) => {
 var portCheckIntervalMs = 500;
 var shellIntegrationMs = 20000;
 var stillWaitingMs = 120000;
+// VS Code can report the end of a command without an exit code, and right
+// after that once more with it.
+var exitCodeMs = 1500;
 
 export type StartWhenReadyParams = {
   terminal: vscode.Terminal;
@@ -189,7 +192,11 @@ export var startWhenReady = ({ terminal, conditions, getTerminal, isReused = () 
       if (status?.state === "succeeded" || ((!status || status.state === "finished") && isReused(dependency))) {
         satisfy(condition);
       } else if (status?.state === "finished") {
-        void notify(withName(constants.waitForNoExitCode));
+        after(exitCodeMs, () => {
+          if (pending.has(condition) && getCommandStatus(dependency)?.state === "finished") {
+            void notify(withName(constants.waitForNoExitCode));
+          }
+        });
       } else if (status?.state === "failed") {
         // It can still be run again in its terminal, so keep waiting.
         void notify(withName(constants.waitForDependencyFailed).replace("{exitCode}", `${status.exitCode}`));

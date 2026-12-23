@@ -1506,4 +1506,25 @@ suite('Terminal Organizer Extension Test Suite', () => {
             assert.deepStrictEqual(await drop(a, other), { dev: [{ name: 'b' }], other: [{ name: 'a', env: { X: '1' } }] });
         });
     });
+
+    test('waitFor terminal: a missing exit code is notified about only when it does not follow', async () => {
+        const messages: string[] = [];
+        const original = vscode.window.showWarningMessage;
+        (vscode.window as any).showWarningMessage = async (message: string) => void messages.push(message);
+        try {
+            const get = launch([{ name: 'zz-first' }, { name: 'zz-second', waitFor: ['terminal:zz-first', 'port:1'] }]);
+            setCommandStatus(get('zz-first'), toFinishedStatus(undefined));
+            setCommandStatus(get('zz-first'), { state: 'running' });
+            setCommandStatus(get('zz-first'), toFinishedStatus(0));
+            await new Promise((resolve) => setTimeout(resolve, 1800));
+            assert.deepStrictEqual(messages, []);
+            launch([{ name: 'zz-third' }, { name: 'zz-fourth', waitFor: 'terminal:zz-third' }]);
+            setCommandStatus(get('zz-third'), toFinishedStatus(undefined));
+            await waitUntil(() => messages.length > 0, 'it is notified about');
+            assert.ok(messages[0].includes('without an exit code'), messages[0]);
+        } finally {
+            (vscode.window as any).showWarningMessage = original;
+            disposeTestTerminals();
+        }
+    }).timeout(20000);
 });

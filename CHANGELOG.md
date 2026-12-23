@@ -1,3 +1,7 @@
+## 1.0.32
+
+Fixed an unnecessary "ended without an exit code" notification while a terminal with `waitFor` waits for another one. VS Code can report the end of a command twice: first without the exit code, then with it.
+
 ## 1.0.31
 
 - **Drag and drop in the Activity Bar:** reorder sessions, split-terminal groups and terminals, move terminals and groups to another session, and move terminals into or out of a group.
