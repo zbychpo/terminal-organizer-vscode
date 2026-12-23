@@ -31,7 +31,6 @@ yarn-error.log*
 #others
 RECONSTRUCTION_NOTES.md
 /docs
-/build
 
 #IDE
 .vscode

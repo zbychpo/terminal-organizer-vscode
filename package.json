@@ -3,7 +3,7 @@
     "displayName": "Terminal Organizer VSCode",
     "description": "Elevate your terminal experience! Effortlessly configuration, seamlessly restore your last session, and manage sessions with ease. Personalize your workspace with colorful themes and boost productivity by importing commands swiftly.",
     "icon": "assets/logo.png",
-    "version": "1.0.28",
+    "version": "1.0.29",
     "main": "./dist/extension.js",
     "browser": "./dist/web/extension.js",
     "preview": false,
@@ -245,6 +245,22 @@
             {
                 "command": "terminal-organizer-vscode.copy-command-activity",
                 "title": "Copy"
+            },
+            {
+                "command": "terminal-organizer-vscode.close-session-activity",
+                "title": "Close Session"
+            },
+            {
+                "command": "terminal-organizer-vscode.restart-session-activity",
+                "title": "Restart Session"
+            },
+            {
+                "command": "terminal-organizer-vscode.show-terminal-activity",
+                "title": "Show Open Terminal"
+            },
+            {
+                "command": "terminal-organizer-vscode.close-terminal-activity",
+                "title": "Close Terminal"
             },
             {
                 "command": "terminal-organizer-vscode.help-and-feedback-activity",
@@ -685,9 +701,29 @@
                     "group": "terminal@5"
                 },
                 {
+                    "command": "terminal-organizer-vscode.show-terminal-activity",
+                    "when": "viewItem == terminal-context",
+                    "group": "terminal@6"
+                },
+                {
+                    "command": "terminal-organizer-vscode.close-terminal-activity",
+                    "when": "viewItem == terminal-context",
+                    "group": "terminal@7"
+                },
+                {
                     "command": "terminal-organizer-vscode.assign-session-environments-activity",
                     "when": "viewItem == session-context",
                     "group": "session@1"
+                },
+                {
+                    "command": "terminal-organizer-vscode.restart-session-activity",
+                    "when": "viewItem == session-context",
+                    "group": "session@2"
+                },
+                {
+                    "command": "terminal-organizer-vscode.close-session-activity",
+                    "when": "viewItem == session-context",
+                    "group": "session@3"
                 },
                 {
                     "command": "terminal-organizer-vscode.edit-config-activity",

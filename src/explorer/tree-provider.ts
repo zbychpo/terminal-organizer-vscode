@@ -1,6 +1,7 @@
 import * as terminalBrowserify from '@vscode-utility/terminal-browserify';
 import * as os from 'os';
 import * as vscode from 'vscode';
+import { findOpenTerminals, resolveTerminalName } from '../utils/existing-terminals';
 import { Configuration } from '../configuration/configuration';
 import { SessionConfiguration } from '../configuration/interface';
 import { INHERITABLE_OPTION_KEYS, applyGlobalVariables, mergeScopeConfigurations } from '../utils/scope-merge';
@@ -72,6 +73,12 @@ var getRawCommands = (terminal, globalJoinOperator) => {
   const joinOperator = Object.prototype.hasOwnProperty.call(terminal, "joinOperator") || !globalJoinOperator ? terminal.joinOperator : globalJoinOperator;
   return terminal.commands?.join(terminalBrowserify.TerminalApi.instance().getJoinOperator(joinOperator));
 };
+// "● " before the description of a terminal that's open, "● 1/3" for a session
+// or split group with some of its terminals open.
+var runningMark = "●";
+var withRunningMark = (isRunning: boolean, description?: string) => (isRunning ? [runningMark, description].filter(Boolean).join(" ") : description);
+var withRunningCount = (running: number, total: number, description?: string) =>
+  running > 0 ? [`${runningMark} ${running}/${total}`, description].filter(Boolean).join(" · ") : description;
 export class TKTreeItem extends vscode.TreeItem {
   children?: any[];
   source?: string;
@@ -271,6 +278,9 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
         "hideCommandsInExplorerDescriptions"
       );
       const themeService = new terminalBrowserify.ThemeService(theme);
+      const isTerminalRunning = (sessionId: string, terminal) =>
+        !!terminal?.name &&
+        findOpenTerminals({ scopeId: configuration.id, sessionId, names: [resolveTerminalName(terminal.name, resolvedVariable, folderPath)] }).length > 0;
       return assignScopeId([
         this.renderGroupItem({
           label: "Global Configs",
@@ -369,6 +379,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
             return this.renderSessionItem({
               label: sessionName,
               value: session,
+              runningCount: session.flat().filter((t) => isTerminalRunning(sessionName, t)).length,
               environmentNames: getAssignedEnvironmentNames(environments, undefined, environmentContext.sessionEnvironmentNames),
               openNodeOnStart,
               hideCommands: isHideCommandsInExplorer,
@@ -377,6 +388,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
                   const terminalGroupName = terminalOrTerminalArray?.[0].name;
                   return this.renderTerminalArrayItem({
                     terminals: terminalOrTerminalArray,
+                    runningCount: terminalOrTerminalArray.filter((t) => isTerminalRunning(sessionName, t)).length,
                     sessionId: sessionName,
                     terminalArrayIndex: index,
                     variable: resolvedVariable,
@@ -387,6 +399,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
                     children: terminalOrTerminalArray.map(
                       (t) => this.renderTerminalItem({
                         terminal: t,
+                        isRunning: isTerminalRunning(sessionName, t),
                         theme: themeService,
                         sessionId: sessionName,
                         terminalArrayIndex: index,
@@ -402,6 +415,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
                 }
                 return this.renderTerminalItem({
                   terminal: terminalOrTerminalArray,
+                  isRunning: isTerminalRunning(sessionName, terminalOrTerminalArray),
                   theme: themeService,
                   sessionId: sessionName,
                   terminalArrayIndex: index,
@@ -488,12 +502,10 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
       return item;
     };
     this.renderSessionItem = (params) => {
-      const { label, value, children: children2, environmentNames = [], openNodeOnStart = [], hideCommands: hideCommandsInExplorerDescriptions = false } = params;
+      const { label, value, runningCount = 0, children: children2, environmentNames = [], openNodeOnStart = [], hideCommands: hideCommandsInExplorerDescriptions = false } = params;
       const terminalNames = value.map((s) => Array.isArray(s) ? `[${s.map((v) => v.name).join(", ")}]` : s.name);
       const item = new TKTreeItem(label, children2);
-      if (!hideCommandsInExplorerDescriptions) {
-        item.description = terminalNames.join(", ");
-      }
+      item.description = withRunningCount(runningCount, value.flat().length, hideCommandsInExplorerDescriptions ? undefined : terminalNames.join(", "));
       item.tooltip = new vscode.MarkdownString(`### **${label}**${os.EOL}${environmentsMarkdown(environmentNames)}${terminalNames.map((t) => `- ${t}`).join(os.EOL)}`);
       item.contextValue = "session-context";
       item.iconPath = new vscode.ThemeIcon("versions");
@@ -502,10 +514,10 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
       return item;
     };
     this.renderTerminalArrayItem = (params) => {
-      const { terminals, children: children2, sessionId, terminalArrayIndex, variable, environmentContext, joinOperator, folderPath, openNodeOnStart = [] } = params;
+      const { terminals, runningCount = 0, children: children2, sessionId, terminalArrayIndex, variable, environmentContext, joinOperator, folderPath, openNodeOnStart = [] } = params;
       const label = terminals.map((t) => t.name).join(", ");
       const item = new TKTreeItem(`[${label}]`, children2);
-      item.description = "";
+      item.description = withRunningCount(runningCount, terminals.length, "");
       item.tooltipFactory = () => new vscode.MarkdownString(`### **[${label}]**${os.EOL}`).appendMarkdown(
         terminals.map((terminal) => {
           const { name, disabled } = terminal;
@@ -530,14 +542,12 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
       return item;
     };
     this.renderTerminalItem = (params) => {
-      const { terminal, theme, sessionId, terminalArrayIndex, terminalGroupName, variable, environmentContext, joinOperator, folderPath, hideCommands = false } = params;
+      const { terminal, isRunning = false, theme, sessionId, terminalArrayIndex, terminalGroupName, variable, environmentContext, joinOperator, folderPath, hideCommands = false } = params;
       const { name: terminalName = "(empty)" } = terminal;
       const icon = theme.getIcon(terminal.icon, terminalGroupName, terminalName);
       const color = theme.getColor(terminal.color, terminalGroupName, terminalName);
       const item = new TKTreeItem(terminalName);
-      if (!hideCommands) {
-        item.description = getRawCommands(terminal, joinOperator);
-      }
+      item.description = withRunningMark(isRunning, hideCommands ? undefined : getRawCommands(terminal, joinOperator));
       item.tooltipFactory = () => {
         const { rawCommands: terminalCommands, resolvedCommands, env, resolvedEnv } = buildResolvedTerminalPreview(terminal, variable, environmentContext, joinOperator, folderPath);
         const environmentNames = getAssignedEnvironmentNames(environmentContext.environments, terminal, environmentContext.sessionEnvironmentNames);

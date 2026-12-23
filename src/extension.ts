@@ -45,6 +45,7 @@ import { removeVariableAsync } from './commands/removeVariableAsync';
 import { removeEnvironmentAsync } from './commands/removeEnvironmentAsync';
 import { removeEnvironmentVariableAsync } from './commands/removeEnvironmentVariableAsync';
 import { setActiveEnvironmentAsync } from './commands/setActiveEnvironmentAsync';
+import { closeSessionActivityAsync, closeTerminalActivityAsync, restartSessionActivityAsync, showTerminalActivityAsync } from './commands/runningTerminalsActivityAsync';
 import { copyCommandActivityAsync, sendToCurrentTerminalActivityAsync } from './commands/terminalCommandActivityAsync';
 import { toggleEnvironmentVariableMaskAsync } from './commands/toggleEnvironmentVariableMaskAsync';
 import { runTerminalByNameAsync } from './commands/runTerminalByNameAsync';
@@ -177,6 +178,18 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand(extCommands.copyCommandActivity, async (terminalTreeItem) => {
       await copyCommandActivityAsync(terminalTreeItem);
     }),
+    vscode.commands.registerCommand(extCommands.closeSessionActivity, async (sessionTreeItem) => {
+      await closeSessionActivityAsync(sessionTreeItem);
+    }),
+    vscode.commands.registerCommand(extCommands.restartSessionActivity, async (sessionTreeItem) => {
+      await restartSessionActivityAsync(sessionTreeItem);
+    }),
+    vscode.commands.registerCommand(extCommands.showTerminalActivity, async (terminalTreeItem) => {
+      await showTerminalActivityAsync(terminalTreeItem);
+    }),
+    vscode.commands.registerCommand(extCommands.closeTerminalActivity, async (terminalTreeItem) => {
+      await closeTerminalActivityAsync(terminalTreeItem);
+    }),
     vscode.commands.registerCommand(extCommands.importFromNPMActivity, async () => {
       await importAsync("npm");
     }),
@@ -275,6 +288,17 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
   context.subscriptions.push(Configuration.watch(() => treeProvider.refresh()));
+  // The tree marks open terminals. Debounced: a session opens/closes several at once.
+  let terminalsTimer: ReturnType<typeof setTimeout> | undefined;
+  const onTerminalsChange = () => {
+    clearTimeout(terminalsTimer);
+    terminalsTimer = setTimeout(() => treeProvider.refresh(), 150);
+  };
+  context.subscriptions.push(
+    vscode.window.onDidOpenTerminal(onTerminalsChange),
+    vscode.window.onDidCloseTerminal(onTerminalsChange),
+    { dispose: () => clearTimeout(terminalsTimer) }
+  );
   // Each project (scope) is migrated and auto-activated on its own. Only the
   // first one to activate may kill existing terminals - later ones keep them,
   // so two projects with activateOnStartup don't close each other's terminals.

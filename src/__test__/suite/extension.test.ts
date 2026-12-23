@@ -17,7 +17,8 @@ import { configurationTemplate } from '../../configuration/template';
 import { Configuration } from '../../configuration/configuration';
 import { TreeProvider } from '../../explorer/tree-provider';
 import { findEnvironmentSource, getLogChannel, logLaunch } from '../../utils/launch-log';
-import { getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals } from '../../utils/existing-terminals';
+import { closeSessionActivityAsync, closeTerminalActivityAsync, restartSessionActivityAsync } from '../../commands/runningTerminalsActivityAsync';
+import { findOpenTerminals, getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals } from '../../utils/existing-terminals';
 import { activeAsync } from '../../commands/activeAsync';
 import { sendToCurrentTerminalActivityAsync } from '../../commands/terminalCommandActivityAsync';
 import { mergeSavedSession } from '../../commands/saveAsync';
@@ -961,13 +962,15 @@ suite('Terminal Organizer Extension Test Suite', () => {
         const ext = vscode.extensions.getExtension(EXTENSION_ID);
         assert.ok(ext);
         const commandsOf = (contextValue: string) => getItemMenuEntries(ext!.packageJSON, contextValue).map((entry) => entry.command.replace('terminal-organizer-vscode.', ''));
-        assert.deepStrictEqual(commandsOf('session-context'), ['assign-session-environments-activity']);
+        assert.deepStrictEqual(commandsOf('session-context'), ['assign-session-environments-activity', 'restart-session-activity', 'close-session-activity']);
         assert.deepStrictEqual(commandsOf('terminal-context'), [
             'send-to-new-terminal-activity',
             'send-to-current-terminal-activity',
             'copy-command-activity',
             'navigate-activity',
-            'assign-terminal-environments-activity'
+            'assign-terminal-environments-activity',
+            'show-terminal-activity',
+            'close-terminal-activity'
         ]);
         assert.deepStrictEqual(commandsOf('variable-context'), [], 'inline-only items get no entries');
         const inline = ext!.packageJSON.contributes.menus['view/item/context'].find((m) => m.command === 'terminal-organizer-vscode.show-item-menu-activity');
@@ -1185,4 +1188,65 @@ suite('Terminal Organizer Extension Test Suite', () => {
             }
         });
     });
+
+    test('findOpenTerminals returns every open terminal of a session/terminal, by owner or by name', () => {
+        const terminal = (name: string, owner?: object, exitStatus?: object) => ({ name, owner, exitStatus }) as any;
+        const owner = (sessionId: string, name: string) => ({ scopeId: 'p', sessionId, name });
+        const own = terminal('renamed', owner('s', 'api'));
+        const removed = terminal('old', owner('s', 'old'));
+        const restored = terminal('api');
+        const all = [own, removed, restored, terminal('api', owner('other', 'api')), terminal('agent'), terminal(''), terminal('api', undefined, { code: 0 })];
+        const find = (names: any[], isWholeSession = false) => findOpenTerminals({ scopeId: 'p', sessionId: 's', names, isWholeSession }, all, (t: any) => t.owner);
+        assert.deepStrictEqual(find(['api']), [own, restored]);
+        assert.deepStrictEqual(find(['api'], true), [own, removed, restored]);
+        assert.deepStrictEqual(find([undefined]), [], 'an unnamed terminal matches nothing');
+    });
+
+    test('Restart/Close Session act only on the session\'s own terminals, and the tree marks the open ones', async () => {
+        const names = () => vscode.window.terminals.map((t) => t.name).filter((name) => name.startsWith('zz-')).sort();
+        const waitForNames = async (expected: string[], message: string) => {
+            for (let i = 0; i < 100 && names().join() !== expected.join(); i++) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+            assert.deepStrictEqual(names(), expected, message);
+        };
+        // keepExistingTerminals is off: restarting must keep the others anyway.
+        const content = {
+            active: 'dev', noClear: true, variable: { n: 'web' },
+            sessions: { dev: [{ name: 'zz-api', commands: ['cmd'] }, [{ name: 'zz-${variable:n}' }, { name: 'zz-off', disabled: true }]], other: [{ name: 'zz-db' }] }
+        };
+        await withSessionsFile(content, async (configuration) => {
+            const item = { scopeId: configuration.id, sessionId: 'dev' };
+            const descriptions = async () => {
+                const roots: any[] = await new TreeProvider().getChildren(undefined as any) as any;
+                const flat = (items: any[]): any[] => items.flatMap((i) => [i, ...flat(i.children || [])]);
+                return Object.fromEntries(flat(roots).filter((i) => i.sessionId).map((i) => [`${i.label}`, i.description]));
+            };
+            try {
+                vscode.window.createTerminal('zz-agent');
+                await waitForNames(['zz-agent'], 'an unrelated terminal is open');
+                assert.strictEqual((await descriptions())['zz-api'], 'cmd', 'no mark when not open');
+
+                await restartSessionActivityAsync(item);
+                await waitForNames(['zz-agent', 'zz-api', 'zz-web'], 'a session that is not running is just launched');
+                const first = vscode.window.terminals.find((t) => t.name === 'zz-api')!;
+                const marks = await descriptions();
+                assert.strictEqual(marks['zz-api'], '● cmd');
+                assert.ok(marks.dev.startsWith('● 2/3 · '), marks.dev);
+                assert.strictEqual(marks['[zz-${variable:n}, zz-off]'], '● 1/2');
+                assert.strictEqual(marks.other, 'zz-db');
+
+                await restartSessionActivityAsync(item);
+                await waitForNames(['zz-agent', 'zz-api', 'zz-web'], 'restarted, the unrelated terminal is kept');
+                assert.ok(!vscode.window.terminals.includes(first), 'its terminals are new');
+
+                await closeTerminalActivityAsync({ ...item, terminalArrayIndex: 0, label: 'zz-api' });
+                await waitForNames(['zz-agent', 'zz-web'], 'only that terminal is closed');
+                await closeSessionActivityAsync(item);
+                await waitForNames(['zz-agent'], 'only the session is closed');
+            } finally {
+                vscode.window.terminals.filter((t) => t.name.startsWith('zz-')).forEach((t) => t.dispose());
+            }
+        });
+    }).timeout(40000);
 });

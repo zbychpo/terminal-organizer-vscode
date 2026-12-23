@@ -70,6 +70,7 @@ It's aimed at developers who frequently work in the terminal inside VS Code and 
 * **Automatic startup activation** – Restore your preferred session automatically when VS Code starts.
 * **Existing terminals** – Keep open terminals, and choose whether matching ones are duplicated, recreated or reused.
 * **Session picker** – Quickly switch between saved sessions from the Command Palette.
+* **Restart or close a session** – Act on one session's terminals without touching the others, and see which ones are open.
 * **Session cleanup** – Remove sessions you no longer need with a single command.
 
 ### Productivity
@@ -176,9 +177,19 @@ Open your Terminal Organizer configuration with a single command whenever you ne
 
 Each setting under the Activity Bar's **Global Configs** group also has an inline **edit** (pencil) button, so you don't have to open `sessions.json`/`settings.json` by hand: it picks the right control for the setting - Yes/No for on/off settings, a theme picker for `theme`, a session picker for `active`, a list with explanations for `existingTerminalAction`, and a multi-select list (Global Configs, Variables, Environments, session names, split-terminal group names, environment names) for `openNodeOnStart`.
 
+### Open terminals in the Activity Bar ✨
+
+A `●` marks the terminals that are currently open, and sessions and split-terminal groups show how many of theirs are, e.g. `● 2/3`. Right-click a session or a terminal (or use **More Actions**) to act on them:
+
+- **Restart Session** closes only this session's terminals and launches it again. Other terminals stay open, even without `keepExistingTerminals`.
+- **Close Session** closes only this session's terminals.
+- **Show Open Terminal** and **Close Terminal** do it for a single terminal.
+
+Terminals restored by VS Code or opened by hand are recognized by name, as described in [Keeping existing terminals](#keeping-existing-terminals-). So when two sessions have a terminal with the same name, a restored one is shown as open, and closed, in both.
+
 ### More Actions (...) on sessions and terminals ✨
 
-Sessions and terminals in the Activity Bar have an inline **More Actions** ($(ellipsis)) button, the last one in the row. It shows the same actions as the item's right-click menu (for a session: **Assign Environments**; for a terminal: **Send to new Terminal**, **Send to current Terminal**, **Copy**, **Edit**, **Assign Environments**). You can use them without right-clicking.
+Sessions and terminals in the Activity Bar have an inline **More Actions** ($(ellipsis)) button, the last one in the row. It shows the same actions as the item's right-click menu (for a session: **Assign Environments**, **Restart Session**, **Close Session**; for a terminal: **Send to new Terminal**, **Send to current Terminal**, **Copy**, **Edit**, **Assign Environments**, **Show Open Terminal**, **Close Terminal**). You can use them without right-clicking.
 
 VS Code doesn't let an extension add a real "..." drop-down menu to a single tree item, only to the view's title bar. So the button opens a picker at the top of the window, not a menu next to the item. Choose an action there to run it on that session or terminal.
 

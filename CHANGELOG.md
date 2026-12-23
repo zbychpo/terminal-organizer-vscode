@@ -1,3 +1,12 @@
+## 1.0.29
+
+The Activity Bar now shows which terminals are open, and lets you act on one session's terminals without touching the others.
+
+- A `●` marks an open terminal. Sessions and split-terminal groups show how many of their terminals are open, e.g. `● 2/3`.
+- Right-click a session (or use **More Actions**) → **Restart Session** or **Close Session**. Restarting keeps all other terminals open, even without `keepExistingTerminals`.
+- Right-click a terminal → **Show Open Terminal** or **Close Terminal**.
+- Terminals launched in the current window are tracked by project, session and terminal. The ones restored by VS Code or opened by hand are recognized by name.
+
 ## 1.0.28
 
 Added `existingTerminalAction`: with `keepExistingTerminals: true`, it decides what happens to open terminals that match the activated session's ones, e.g. those VS Code restored after a restart ([#2](https://github.com/zbychpo/terminal-organizer-vscode/issues/2)).

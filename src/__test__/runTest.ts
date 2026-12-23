@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import { runTests } from '@vscode/test-electron';
 
@@ -9,6 +10,8 @@ async function main() {
         // .vscode/sessions.json - without one, every config-touching test
         // would silently no-op.
         const testWorkspace = path.resolve(__dirname, '../../.vscode-test/sample-workspace');
+        // Not in the repository - an empty folder is enough.
+        fs.mkdirSync(testWorkspace, { recursive: true });
 
         await runTests({
             extensionDevelopmentPath,

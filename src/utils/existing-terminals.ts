@@ -1,6 +1,8 @@
 import * as terminalBrowserify from '@vscode-utility/terminal-browserify';
 import * as vscode from 'vscode';
 import { Configuration } from '../configuration/configuration';
+import { substituteVariablesDeep } from './variable-substitution';
+import { resolveVscodeVariablesDeep } from './vscode-variable-resolver';
 
 // What to do, when keepExistingTerminals is on, with an open terminal that
 // matches one of the terminals of the session being activated:
@@ -85,6 +87,43 @@ var closeTerminal = async (terminal: vscode.Terminal) => {
   });
 };
 
+export var closeTerminals = async (terminals: vscode.Terminal[]) => {
+  await Promise.all(terminals.map(closeTerminal));
+};
+
+// A configured name as the launched terminal has it.
+export var resolveTerminalName = (name: string | undefined, variable, folderPath?: string): string | undefined =>
+  name?.includes("${") ? substituteVariablesDeep(resolveVscodeVariablesDeep(name, folderPath), resolveVscodeVariablesDeep(variable, folderPath)) : name;
+
+export type FindOpenTerminalsParams = {
+  scopeId: string;
+  sessionId: string;
+  // Resolved names of the configured terminals to look for.
+  names: (string | undefined)[];
+  // Also the ones launched from this session under any other name, e.g.
+  // removed from it since.
+  isWholeSession?: boolean;
+};
+
+// All open terminals of a session, or of some of its terminals. As in
+// matchExistingTerminals(), the name only counts for terminals without a known
+// owner - but every match is returned, not one per configured terminal.
+export var findOpenTerminals = (
+  { scopeId, sessionId, names, isWholeSession = false }: FindOpenTerminalsParams,
+  terminals: readonly vscode.Terminal[] = vscode.window.terminals,
+  getOwner: (terminal: vscode.Terminal) => TerminalOwner | undefined = getTerminalOwner
+): vscode.Terminal[] =>
+  terminals.filter((terminal) => {
+    if (terminal.exitStatus !== undefined) {
+      return false;
+    }
+    const owner = getOwner(terminal);
+    if (!owner) {
+      return !!terminal.name && names.includes(terminal.name);
+    }
+    return owner.scopeId === scopeId && owner.sessionId === sessionId && (isWholeSession || (!!owner.name && names.includes(owner.name)));
+  });
+
 // Applies existingTerminalAction before a session is launched. Returns the
 // open terminals to use instead of creating new ones ("reuse" only).
 export var prepareExistingTerminals = async (config, items: any[], scopeId: string, sessionId: string): Promise<Map<any, vscode.Terminal>> => {
@@ -94,7 +133,7 @@ export var prepareExistingTerminals = async (config, items: any[], scopeId: stri
   }
   const matches = matchExistingTerminals(items, vscode.window.terminals, scopeId, sessionId);
   if (action === "recreate") {
-    await Promise.all([...matches.values()].map(closeTerminal));
+    await closeTerminals([...matches.values()]);
     return new Map();
   }
   matches.forEach((terminal, item) => setTerminalOwner(terminal, { scopeId, sessionId, name: item.name }));
