@@ -1,6 +1,7 @@
 ## 1.0.33
 
 - **Several commands in PowerShell:** without a `joinOperator`, a terminal's commands are now joined with `&` only in `cmd.exe`, and with `;` in other shells. Before, `&` was used on Windows in every shell, which is a syntax error in Windows PowerShell.
+- **Faster startup with `recreate` and `reuse`:** when VS Code has already restored all of the session's terminals, the extension no longer waits another half a second for more.
 - Importing a file that has no commands now says so, instead of asking for a session and adding nothing.
 - The **Help and Feedback** link works again.
 

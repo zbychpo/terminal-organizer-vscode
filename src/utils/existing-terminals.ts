@@ -145,9 +145,15 @@ export var prepareExistingTerminals = async (config, items: any[], scopeId: stri
 };
 
 // On startup VS Code may still be restoring terminals when the extension is
-// activated: waits until none has been opened for quietMs (up to maxMs).
-export var waitForRestoredTerminals = (quietMs = 500, maxMs = 3000) =>
+// activated: waits until all of the session's terminals are open or, when some
+// are missing, until none has been opened for quietMs (up to maxMs).
+export var waitForRestoredTerminals = (items: any[], scopeId: string, sessionId: string, quietMs = 500, maxMs = 3000) =>
   new Promise<void>((resolve) => {
+    const isComplete = () => matchExistingTerminals(items, vscode.window.terminals, scopeId, sessionId).size === items.length;
+    if (isComplete()) {
+      resolve();
+      return;
+    }
     const done = () => {
       clearTimeout(quietTimer);
       clearTimeout(maxTimer);
@@ -157,6 +163,10 @@ export var waitForRestoredTerminals = (quietMs = 500, maxMs = 3000) =>
     let quietTimer = setTimeout(done, quietMs);
     const maxTimer = setTimeout(done, maxMs);
     const listener = vscode.window.onDidOpenTerminal(() => {
+      if (isComplete()) {
+        done();
+        return;
+      }
       clearTimeout(quietTimer);
       quietTimer = setTimeout(done, quietMs);
     });

@@ -24,7 +24,7 @@ import { Configuration } from '../../configuration/configuration';
 import { TreeProvider } from '../../explorer/tree-provider';
 import { findEnvironmentSource, getLogChannel, logLaunch } from '../../utils/launch-log';
 import { closeSessionActivityAsync, closeTerminalActivityAsync, restartSessionActivityAsync } from '../../commands/runningTerminalsActivityAsync';
-import { findOpenTerminals, getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals } from '../../utils/existing-terminals';
+import { findOpenTerminals, getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals, waitForRestoredTerminals } from '../../utils/existing-terminals';
 import { getCommandStatus, isTrackedCommandLine, setCommandStatus, shouldNotify, toFinishedStatus, trackCommandStatus } from '../../utils/command-status';
 import { isPortOpen, parseWaitFor, planWaits } from '../../utils/wait-for';
 import { activeSessionByNameAsync } from '../../commands/activeSessionByNameAsync';
@@ -1556,6 +1556,28 @@ suite('Terminal Organizer Extension Test Suite', () => {
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
         }
     }).timeout(40000);
+
+    test('Waiting for restored terminals ends as soon as all of the session are open', async () => {
+        const items = [{ name: 'zz-restored-a' }, { name: 'zz-restored-b' }];
+        const opened: vscode.Terminal[] = [];
+        const open = (name: string) => opened.push(vscode.window.createTerminal({ name }));
+        // Quiet and maximum times far above what the early end takes.
+        const measure = async (quietMs: number) => {
+            const start = Date.now();
+            await waitForRestoredTerminals(items, 'zz-scope', 'zz', quietMs, 20000);
+            return Date.now() - start;
+        };
+        try {
+            open('zz-restored-a');
+            assert.ok((await measure(700)) >= 650, 'one is missing: waits the whole quiet time');
+            const waiting = measure(10000);
+            open('zz-restored-b');
+            assert.ok((await waiting) < 8000, 'ends when the last one opens');
+            assert.ok((await measure(10000)) < 1000, 'all are open already: no waiting');
+        } finally {
+            opened.forEach((terminal) => terminal.dispose());
+        }
+    });
 
     test('Importing a file without commands says so and asks for nothing more', async () => {
         const file = path.join(vscode.workspace.workspaceFolders![0].uri.fsPath, 'justfile');

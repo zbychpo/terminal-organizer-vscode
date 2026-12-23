@@ -74,15 +74,15 @@ export var activeBySessionAsync = async (configuration: Configuration, activeSes
         cancellable: false
       },
       async (progress) => {
+        const flatActivatedSession = activatedSession.flat();
         if (!keepExistingTerminals && !forceKeepExistingTerminals) {
           progress.report({ message: "Killing previous terminals..." });
           await killAllTerminal();
         }
         if (isStartup && getExistingTerminalAction(config) !== "duplicate") {
           progress.report({ message: "Waiting for the restored terminals..." });
-          await waitForRestoredTerminals();
+          await waitForRestoredTerminals(flatActivatedSession, configuration.id, activeSession);
         }
-        const flatActivatedSession = activatedSession.flat();
         const reused = await prepareExistingTerminals(config, flatActivatedSession, configuration.id, activeSession);
         progress.report({ message: "Validating the configuration file..." });
         for (let i = 0; i < flatActivatedSession.length; i++) {
