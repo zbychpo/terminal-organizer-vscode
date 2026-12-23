@@ -68,12 +68,12 @@ var assignScopeId = (items: TKTreeItem[], scopeId: string) => {
   return items;
 };
 // The terminal's commands joined the way they'll be sent (its own
-// joinOperator, else the global one, else the platform default) - without the
+// joinOperator, else the global one, else the shell's default) - without the
 // variable resolution buildResolvedTerminalPreview does, so it's cheap enough
 // for every item's description.
 var getRawCommands = (terminal, globalJoinOperator) => {
-  const joinOperator = Object.prototype.hasOwnProperty.call(terminal, "joinOperator") || !globalJoinOperator ? terminal.joinOperator : globalJoinOperator;
-  return terminal.commands?.join(terminalBrowserify.TerminalApi.instance().getJoinOperator(joinOperator));
+  const { commands, joinOperator } = applyGlobalJoinOperator(terminal, globalJoinOperator);
+  return commands?.join(terminalBrowserify.TerminalApi.instance().getJoinOperator(joinOperator));
 };
 // A mark before the description of a terminal that's open: what its last command
 // is doing, or just "●" when that's not known. "● 1/3" for a session or split
@@ -347,7 +347,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
               label: "joinOperator",
               value: joinOperator,
               defaultValue: "",
-              description: `The default operator used to join a terminal's multiple commands (e.g. ";", "&&", "||") when the terminal doesn't specify its own "joinOperator".${os.EOL}A terminal's own "joinOperator" always overrides this global value. If neither is set, it defaults to "&" on Windows and ";" elsewhere.`
+              description: `The default operator used to join a terminal's multiple commands (e.g. ";", "&&", "||") when the terminal doesn't specify its own "joinOperator".${os.EOL}A terminal's own "joinOperator" always overrides this global value. If neither is set, it defaults to "&" in cmd.exe and ";" in other shells.`
             }),
             configItem({
               label: "theme",

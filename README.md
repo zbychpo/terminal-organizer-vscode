@@ -390,7 +390,7 @@ commands: Array<string>,
 
 // The operators to join multiple commands. e.g. semicolon (;), logical OR (||), logical AND (&&) and more.
 // Overrides the top-level "joinOperator" for this terminal only. If neither is set, defaults
-// to "&" on Windows and ";" elsewhere.
+// to "&" in cmd.exe and ";" in other shells.
 joinOperator?: string,
 
 // Automatically execute the specified commands.

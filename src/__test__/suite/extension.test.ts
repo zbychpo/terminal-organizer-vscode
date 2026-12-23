@@ -30,6 +30,9 @@ import { isPortOpen, parseWaitFor, planWaits } from '../../utils/wait-for';
 import { activeSessionByNameAsync } from '../../commands/activeSessionByNameAsync';
 import { activeAsync } from '../../commands/activeAsync';
 import { sendToCurrentTerminalActivityAsync } from '../../commands/terminalCommandActivityAsync';
+import { applyGlobalJoinOperator, getDefaultJoinOperator } from '../../utils/join-operator-merge';
+import { importAsync } from '../../commands/importAsync';
+import { constants } from '../../utils/constants';
 import { mergeSavedSession } from '../../commands/saveAsync';
 import { getResolvedCommandLine } from '../../utils/terminal-commands';
 import { applyGlobalVariables, mergeScopeConfigurations, resolveRelativeCwdDeep } from '../../utils/scope-merge';
@@ -1527,4 +1530,51 @@ suite('Terminal Organizer Extension Test Suite', () => {
             disposeTestTerminals();
         }
     }).timeout(20000);
+
+    test('Commands are joined with "&" only in cmd.exe, unless a joinOperator is set', () => {
+        assert.deepStrictEqual(
+            ['C:\\Windows\\System32\\cmd.exe', 'CMD', 'C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'pwsh.exe', 'C:\\Program Files\\Git\\bin\\bash.exe', '/bin/zsh', '/opt/mycmd'].map((shell) => getDefaultJoinOperator(shell)),
+            ['&', '&', ';', ';', ';', ';', ';']
+        );
+        const operators = (global?: string) =>
+            applyGlobalJoinOperator([{ shellPath: 'cmd.exe' }, [{ shellPath: 'pwsh' }, { shellPath: 'pwsh', joinOperator: '&&' }]], global).flat().map((t: any) => t.joinOperator);
+        assert.deepStrictEqual(operators(), ['&', ';', '&&']);
+        assert.deepStrictEqual(operators('||'), ['||', '||', '&&']);
+    });
+
+    test('Several commands run in the default shell, without a joinOperator', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'to-join-'));
+        const content = { noClear: true, sessions: { dev: [{ name: 'zz-join', cwd: dir, commands: ['echo 1 > one.txt', 'echo 2 > two.txt'], autoExecuteCommands: true }] } };
+        try {
+            await withSessionsFile(content, async (configuration) => {
+                await activeSessionByNameAsync({ session: 'dev', project: configuration.label, keepExistingTerminals: true });
+                await waitUntil(() => fs.existsSync(path.join(dir, 'one.txt')) && fs.existsSync(path.join(dir, 'two.txt')), 'both commands ran', 25000);
+            });
+        } finally {
+            disposeTestTerminals();
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+        }
+    }).timeout(40000);
+
+    test('Importing a file without commands says so and asks for nothing more', async () => {
+        const file = path.join(vscode.workspace.workspaceFolders![0].uri.fsPath, 'justfile');
+        assert.ok(!fs.existsSync(file));
+        const window = vscode.window as any;
+        const { showQuickPick, showWarningMessage } = window;
+        const messages: string[] = [];
+        let picks = 0;
+        window.showQuickPick = async (items: any[]) => (picks++, items.find((i) => path.relative(path.join(i.detail || '', i.label), file) === ''));
+        window.showWarningMessage = async (message: string) => void messages.push(message);
+        try {
+            fs.writeFileSync(file, 'set shell := ["sh"]\n');
+            await importAsync('just');
+        } finally {
+            Object.assign(window, { showQuickPick, showWarningMessage });
+            fs.rmSync(file, { force: true });
+        }
+        assert.strictEqual(picks, 1, 'only the file is asked for');
+        assert.strictEqual(messages.length, 1);
+        assert.ok(messages[0].startsWith(constants.notExistAnyCommands.split('{')[0]), messages[0]);
+    });
 });

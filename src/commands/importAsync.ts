@@ -205,7 +205,7 @@ export var importAsync = async (fileType) => {
       return;
     }
     const scripts = await getCommands(fileType, selectedFilePath);
-    if (!scripts) {
+    if (!scripts || Object.keys(scripts).length <= 0) {
       vscode.window.showWarningMessage(constants.notExistAnyCommands.replace("{filePath}", selectedFilePath));
       return;
     }

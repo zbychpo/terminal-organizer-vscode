@@ -86,7 +86,7 @@ export var sysCommands = {
 export var constants = {
   // Common
   defaultSession: "default",
-  helpAndFeedbackUrl: "https://github.com/zbychpo/vs-terminal-organizer-vscode/issues",
+  helpAndFeedbackUrl: "https://github.com/zbychpo/terminal-organizer-vscode/issues",
   // Open the configuration file
   openConfigurationFailed: "Failed to open the configuration file!",
   openWorkspace: "Please make sure to open a workspace folder before using Terminal Organizer!",

@@ -199,7 +199,7 @@ export var logLaunch = async (params: LaunchLogParams) => {
         log.appendLine(`      waits for:   ${[resolved.waitFor].flat().join(", ")}`);
       }
       if (joinOperator) {
-        log.appendLine(`      joinOperator: ${joinOperator} (${has(rawTerminal, "joinOperator") ? "terminal" : optionSource("joinOperator")})`);
+        log.appendLine(`      joinOperator: ${joinOperator} (${rawTerminal?.joinOperator ? "terminal" : optionSource("joinOperator")})`);
       }
       if (resolved.shellPath || resolved.shellArgs) {
         log.appendLine(`      shell:       ${resolved.shellPath || "(default)"}${resolved.shellArgs ? ` ${formatValue(resolved.shellArgs)}` : ""}`);

@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
+import { reportFailure } from '../report-failure';
 import type { PhaseReport, Scenario } from './driver';
 
 // Checks existingTerminalAction against terminals VS Code itself restores
@@ -18,7 +19,16 @@ const actions = ['duplicate', 'recreate', 'reuse'] as const;
 type Action = (typeof actions)[number];
 // Runs of each terminal's command after: first start, restart, reload.
 const expectedRuns: Record<Action, number[]> = { duplicate: [1, 2, 3], recreate: [1, 2, 3], reuse: [1, 1, 1] };
-const LAUNCH_TIMEOUT = 150000;
+// The second launch covers two phases, each waiting up to 100 s (see driver.ts).
+const LAUNCH_TIMEOUT = 270000;
+// Every window starts several shells, too much at once for a small CI machine.
+const maxParallel = os.availableParallelism() >= 8 ? 4 : 2;
+
+// Known limitation: a configured terminal moved to the editor area loses its
+// name in a restart, so it's created once more. If this fails with 1 run,
+// VS Code now keeps the name: update the README.
+const getExpectedRuns = (action: Action, name: string, moveToEditor?: string) =>
+    expectedRuns[action].map((runs, phase) => runs + (name === moveToEditor && phase > 0 ? 1 : 0));
 
 const writeJson = (file: string, value: unknown) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -46,7 +56,10 @@ const prepare = (dir: string, action: Action, moveToEditor?: string) => {
         'update.mode': 'none',
         'extensions.autoUpdate': false,
         'extensions.autoCheckUpdates': false,
-        'workbench.startupEditor': 'none'
+        'workbench.startupEditor': 'none',
+        // A dialog would keep the window open forever.
+        'terminal.integrated.confirmOnExit': 'never',
+        'terminal.integrated.confirmOnKill': 'never'
     });
 
     const terminal = (name: string) => ({ name, commands: [`echo x >> runs-${name}.txt`], autoExecuteCommands: true });
@@ -59,7 +72,12 @@ const prepare = (dir: string, action: Action, moveToEditor?: string) => {
         noClear: true,
         sessions: { default: [terminal('zz-a'), [terminal('zz-b'), terminal('zz-c')]] }
     });
-    const scenario: Scenario = { configuredNames, expectedRuns: expectedRuns[action], moveToEditor };
+    const scenario: Scenario = {
+        configuredNames,
+        // The driver waits for exactly what check() expects.
+        expectedRuns: Object.fromEntries(configuredNames.map((name) => [name, getExpectedRuns(action, name, moveToEditor)])),
+        moveToEditor
+    };
     writeJson(path.join(workspace, 'scenario.json'), scenario);
     return workspace;
 };
@@ -112,11 +130,7 @@ const check = (action: Action, reports: PhaseReport[], moveToEditor?: string) =>
             // "duplicate" is the control: it proves the terminals were restored at all.
             const expected = action === 'duplicate' ? phase + 1 : 1;
             assert.strictEqual(named(report, name).length, expected, `${when}: open "${name}" terminals`);
-            // Known limitation: a configured terminal moved to the editor area
-            // loses its name in a restart, so it's created once more. If this
-            // fails with 1 run, VS Code now keeps the name: update the README.
-            const extraRuns = name === moveToEditor && phase > 0 ? 1 : 0;
-            assert.strictEqual(report.runs[name], expectedRuns[action][phase] + extraRuns, `${when}: runs of "${name}"`);
+            assert.strictEqual(report.runs[name], getExpectedRuns(action, name, moveToEditor)[phase], `${when}: runs of "${name}"`);
         });
         assert.strictEqual(others(report).length, moveToEditor && phase > 0 ? 3 : 2, `${when}: the user's own terminals are kept`);
         assert.strictEqual(report.editorTerminals.length, moveToEditor ? 2 : 1, `${when}: terminals stay in the editor area`);
@@ -147,7 +161,13 @@ const runScenario = async (executable: string, action: Action, moveToEditor?: st
     } catch (error) {
         console.error(`  ✖ ${title} (files kept in ${dir})`);
         console.error(error);
-        console.error(JSON.stringify(reports));
+        const details = ['driver.log', 'report-0.json', 'report-1.json', 'report-2.json']
+            .map((name) => path.join(workspace, name))
+            .filter((file) => fs.existsSync(file))
+            .map((file) => `${path.basename(file)}: ${fs.readFileSync(file, 'utf8').replace(/\n\s+/g, ' ')}`)
+            .join('\n');
+        console.error(details);
+        reportFailure(`Restart: ${title}`, `${error instanceof Error ? error.message : error}\n${details}`);
         return false;
     }
     console.log(`  ✔ ${title}: first start, restart, reload`);
@@ -164,7 +184,17 @@ const runScenario = async (executable: string, action: Action, moveToEditor?: st
 
 async function main() {
     const executable = await downloadAndUnzipVSCode();
-    const results = await Promise.all([...actions.map((action) => runScenario(executable, action)), runScenario(executable, 'reuse', 'zz-a')]);
+    const all: [Action, string?][] = [...actions.map((action): [Action] => [action]), ['reuse', 'zz-a']];
+    // RESTART_TEST_ONLY=moved repeats only the last one, to look into a failure.
+    const scenarios = process.env.RESTART_TEST_ONLY === 'moved' ? all.slice(-1) : all;
+    const results: boolean[] = [];
+    await Promise.all(
+        Array.from({ length: maxParallel }, async () => {
+            for (let next = scenarios.shift(); next; next = scenarios.shift()) {
+                results.push(await runScenario(executable, ...next));
+            }
+        })
+    );
     if (results.includes(false)) {
         process.exit(1);
     }

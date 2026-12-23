@@ -1,7 +1,6 @@
 import { Configuration } from '../configuration/configuration';
 
 export var findTerminal = async (configuration: Configuration, sessionId, terminalArrayIndex, terminalItemName) => {
-  console.log("findTerminal", configuration?.label, sessionId, terminalArrayIndex, terminalItemName);
   if (!configuration || !sessionId || terminalArrayIndex === undefined) {
     return undefined;
   }
