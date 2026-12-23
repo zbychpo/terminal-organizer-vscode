@@ -195,6 +195,9 @@ export var logLaunch = async (params: LaunchLogParams) => {
       const rawCommands = (rawTerminal?.commands || []).join(" ");
       const resolvedCommands = (resolved.commands || []).join(" ");
       log.appendLine(`      commands:    ${rawCommands !== resolvedCommands ? `${rawCommands} → ` : ""}${resolvedCommands || "(none)"}`);
+      if (resolved.waitFor) {
+        log.appendLine(`      waits for:   ${[resolved.waitFor].flat().join(", ")}`);
+      }
       if (joinOperator) {
         log.appendLine(`      joinOperator: ${joinOperator} (${has(rawTerminal, "joinOperator") ? "terminal" : optionSource("joinOperator")})`);
       }

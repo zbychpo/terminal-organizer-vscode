@@ -16,12 +16,12 @@ const colorOptions = [
 ];
 
 const fieldOrder = [
-  "name", "description", "commands", "cwd", "color", "icon", "env", "environments", "joinOperator", "shellPath",
+  "name", "description", "commands", "waitFor", "cwd", "color", "icon", "env", "environments", "joinOperator", "shellPath",
   "shellArgs", "message", "disabled", "autoExecuteCommands", "focus", "hideFromUser",
   "isTransient", "strictEnv"
 ];
 const booleanFields = ["disabled", "autoExecuteCommands", "focus", "hideFromUser", "isTransient", "strictEnv"];
-const jsonStringArrayFields = ["commands", "shellArgs"];
+const jsonStringArrayFields = ["commands", "waitFor", "shellArgs"];
 const pathFields = ["cwd", "shellPath"];
 
 export var applyTerminalFieldUpdate = (terminal, field, value) => {
@@ -47,7 +47,8 @@ export var describeField = (terminal, field) => {
     return value ? "Yes" : "No";
   }
   if (jsonStringArrayFields.includes(field)) {
-    return Array.isArray(value) && value.length > 0 ? value.join(" | ") : "(none)";
+    const values = value ? [value].flat() : [];
+    return values.length > 0 ? values.join(" | ") : "(none)";
   }
   if (field === "environments") {
     return Array.isArray(value) && value.length > 0 ? value.join(", ") : "(none - active environment)";
@@ -210,8 +211,8 @@ export var editTerminalActivityAsync = async (terminalTreeItem) => {
       const input = await vscode.window.showInputBox({
         title,
         prompt: fieldDescription,
-        placeHolder: constants.editTerminalJsonArrayPlaceHolder,
-        value: JSON.stringify(terminal[field] || []),
+        placeHolder: field === "waitFor" ? constants.editTerminalWaitForPlaceHolder : constants.editTerminalJsonArrayPlaceHolder,
+        value: JSON.stringify([terminal[field] || []].flat()),
         ignoreFocusOut: true,
         validateInput: validateJsonStringArray
       });
@@ -219,6 +220,9 @@ export var editTerminalActivityAsync = async (terminalTreeItem) => {
         return;
       }
       newValue = JSON.parse(input);
+      if (field === "waitFor" && newValue.length === 0) {
+        newValue = undefined;
+      }
     } else if (field === "env") {
       const input = await vscode.window.showInputBox({
         title,

@@ -1,3 +1,12 @@
+## 1.0.30
+
+- **Startup order:** a terminal's new `waitFor` option holds back its commands until a port accepts connections (`port:5432`, `port:host:5432`) or another terminal of the session has finished successfully (`terminal:install`). The terminal itself opens right away. If a command it waits for fails, or it waits longer than 2 minutes, a notification offers **Start Now**.
+- **Command status in the Activity Bar:** instead of `●`, an open terminal shows whether its last command is running (`▶`), finished (`✓`) or failed (`✗` with the exit code), or is waiting (`⏳`). Sessions and split-terminal groups show how many failed.
+- **Notifications:** `terminal-organizer-vscode.commandFinishNotification` (`off` by default, `failure` or `always`) tells you when a terminal's configured commands finish.
+- **Keyboard shortcuts for sessions:** the new **Activate Session by Name** command takes `session`, `project` and `keepExistingTerminals` as keybinding arguments.
+
+Command status, notifications and `terminal:` conditions need VS Code 1.93+ and shell integration. Everything else works as before without them.
+
 ## 1.0.29
 
 The Activity Bar now shows which terminals are open, and lets you act on one session's terminals without touching the others.

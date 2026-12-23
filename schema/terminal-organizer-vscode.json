@@ -966,6 +966,20 @@
           "default": ";",
           "description": "The operators to join multiple commands. e.g. semicolon (;), logical OR (||), logical AND (&&) and more"
         },
+        "waitFor": {
+          "description": "Conditions that must be met before this terminal's commands are sent. The terminal itself is opened right away. \"port:5432\" or \"port:host:5432\": something accepts connections there. \"terminal:NAME\": the commands of that terminal of the same session finished successfully.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "focus": {
           "type": "boolean",
           "description": "Focused the terminal on startup."

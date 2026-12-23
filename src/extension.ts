@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { abortAllAsync } from './commands/abortAllAsync';
 import { activeAsync } from './commands/activeAsync';
 import { activeBySessionAsync } from './commands/activeBySessionAsync';
+import { activeSessionByNameAsync } from './commands/activeSessionByNameAsync';
+import { onDidChangeCommandStatus, trackCommandStatus } from './utils/command-status';
 import { activeByTerminalAsync } from './commands/activeByTerminalAsync';
 import { activeMultipleSessionsAsync } from './commands/activeMultipleSessionsAsync';
 import { addSessionAsync } from './commands/addSessionAsync';
@@ -99,7 +101,12 @@ export async function activate(context: vscode.ExtensionContext) {
     // Run terminal by name
     vscode.commands.registerCommand(extCommands.runTerminalByName, async (args) => {
       await runTerminalByNameAsync(args);
-    })
+    }),
+    // Activate session by name
+    vscode.commands.registerCommand(extCommands.activeSessionByName, async (args) => {
+      await activeSessionByNameAsync(args);
+    }),
+    trackCommandStatus()
   );
   const treeProvider = new TreeProvider();
   vscode.window.registerTreeDataProvider(ACTIVITY_VIEW_ID, treeProvider);
@@ -288,7 +295,8 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
   context.subscriptions.push(Configuration.watch(() => treeProvider.refresh()));
-  // The tree marks open terminals. Debounced: a session opens/closes several at once.
+  // The tree marks open terminals and what their commands are doing.
+  // Debounced: a session opens/closes several at once.
   let terminalsTimer: ReturnType<typeof setTimeout> | undefined;
   const onTerminalsChange = () => {
     clearTimeout(terminalsTimer);
@@ -297,6 +305,7 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.window.onDidOpenTerminal(onTerminalsChange),
     vscode.window.onDidCloseTerminal(onTerminalsChange),
+    onDidChangeCommandStatus(onTerminalsChange),
     { dispose: () => clearTimeout(terminalsTimer) }
   );
   // Each project (scope) is migrated and auto-activated on its own. Only the

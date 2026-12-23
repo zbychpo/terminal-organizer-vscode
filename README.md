@@ -71,6 +71,7 @@ It's aimed at developers who frequently work in the terminal inside VS Code and 
 * **Existing terminals** – Keep open terminals, and choose whether matching ones are duplicated, recreated or reused.
 * **Session picker** – Quickly switch between saved sessions from the Command Palette.
 * **Restart or close a session** – Act on one session's terminals without touching the others, and see which ones are open.
+* **Startup order** – Start a terminal's commands only when a port is open or another terminal's commands have finished.
 * **Session cleanup** – Remove sessions you no longer need with a single command.
 
 ### Productivity
@@ -184,6 +185,18 @@ A `●` marks the terminals that are currently open, and sessions and split-term
 - **Restart Session** closes only this session's terminals and launches it again. Other terminals stay open, even without `keepExistingTerminals`.
 - **Close Session** closes only this session's terminals.
 - **Show Open Terminal** and **Close Terminal** do it for a single terminal.
+
+With VS Code 1.93+ and [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration), the mark also shows what the terminal's last command is doing:
+
+| Mark | Meaning |
+|---|---|
+| `●` | Open, command status unknown |
+| `⏳` | Waiting for its `waitFor` conditions |
+| `▶` | Running |
+| `✓` | Finished successfully |
+| `✗ 1` | Failed, with the exit code. On a session or a group: how many terminals failed |
+
+To get a notification when a terminal's configured commands finish, set `"terminal-organizer-vscode.commandFinishNotification"` to `"failure"` or `"always"` (default `"off"`).
 
 Terminals restored by VS Code or opened by hand are recognized by name, as described in [Keeping existing terminals](#keeping-existing-terminals-). So when two sessions have a terminal with the same name, a restored one is shown as open, and closed, in both.
 
@@ -325,6 +338,42 @@ By default, activating a session closes every open terminal first. With `keepExi
 - On startup, `recreate` and `reuse` first wait for VS Code to finish restoring terminals (usually half a second, at most 3 seconds).
 - **Send to new Terminal** and **Run Terminal by Name** always create a new terminal.
 
+### Startup order (waitFor) ✨
+
+`waitFor` holds back a terminal's commands until its conditions are met:
+
+```json
+{
+    "sessions": {
+        "dev": [
+            { "name": "db", "commands": ["docker compose up db"], "autoExecuteCommands": true },
+            { "name": "install", "commands": ["npm install"], "autoExecuteCommands": true },
+            {
+                "name": "api",
+                "commands": ["npm run dev"],
+                "autoExecuteCommands": true,
+                "waitFor": ["port:5432", "terminal:install"]
+            }
+        ]
+    }
+}
+```
+
+| Condition | Met when |
+|---|---|
+| `port:5432` | Something accepts connections on that local port. |
+| `port:host:5432` | The same, on another host. |
+| `terminal:install` | The commands of that terminal, in the same session, finished successfully (exit code 0). |
+
+- All conditions must be met. A single one can be a plain string, and `${variable:NAME}` works in them.
+- The terminal opens right away, so the layout doesn't change. Only its commands wait. Without `autoExecuteCommands` they are then typed in, but not run, as usual.
+- Use `port:` for servers and `terminal:` for commands that end. `terminal:` needs VS Code 1.93+ and [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration), which e.g. `cmd.exe` doesn't have.
+- If a command it waits for fails, or it's still waiting after 2 minutes, a notification offers **Start Now**. It keeps waiting in the meantime, so you can also fix the problem and run the failed command again.
+- Closing the waiting terminal, or running something else in it, cancels the wait. So does reloading the window.
+- With `existingTerminalAction: "reuse"`, a terminal that is already open counts as finished, unless its command is still running or has failed.
+- **Send to new Terminal** and **Run Terminal by Name** check the ports, but skip `terminal:` conditions on terminals that aren't launched with it.
+- Port checks don't work in the web version of VS Code.
+
 ### Terminal options
 
 Most terminal options mirror the VS Code terminal API. Common options are `name`, `commands`, `cwd`, `color`, `icon`, and `focus`.
@@ -348,6 +397,10 @@ joinOperator?: string,
 
 // Automatically execute the specified commands.
 autoExecuteCommands?: boolean,
+
+// Conditions to meet before the commands are sent, e.g. ["port:5432", "terminal:install"].
+// See "Startup order (waitFor)" above.
+waitFor?: string | Array<string>,
 
 // A path or Uri for the current working directory to be used for the terminal.
 cwd?: string,
@@ -390,7 +443,7 @@ focus?: boolean,
 disabled?: boolean
 ```
 
-Every field above can be edited without touching `sessions.json` by hand: use the inline **Edit Terminal** ($(edit)) button on a terminal in the Activity Bar's **Sessions** tree. The field picker shows each field's current value plus a one-line description of what it does (what this README's comments describe), so you don't need to come back here to remember what e.g. `strictEnv` or `isTransient` means. Each field then gets the control that fits it: Yes/No for the boolean fields (`disabled`, `autoExecuteCommands`, `focus`, `hideFromUser`, `isTransient`, `strictEnv`), a color picker for `color`, a searchable picker (showing every option's actual glyph) for `icon`, a folder/file-aware input for `cwd`/`shellPath`, and a JSON input for `commands`/`shellArgs` (an array, e.g. `["npm install", "npm run build"]`) and `env` (an object, e.g. `{"NODE_ENV": "production"}`); the remaining fields (`name`, `joinOperator`, `message`) use a plain text input. Leaving an optional field's prompt empty clears it back to its default. Sessions also have an inline **Add Session** ($(add)) button on the **Sessions** group (prompts for a name and creates it empty) and an inline **Add Terminal** ($(add)) button on each session (appends a new standalone terminal) and each split-terminal group (appends a new terminal to that group); both prompt for a name validated against every terminal name already used in any session. Sessions, split-terminal groups, and individual terminals (standalone or inside a group) all have inline **Move Up**/**Move Down** buttons to reorder them.
+Every field above can be edited without touching `sessions.json` by hand: use the inline **Edit Terminal** ($(edit)) button on a terminal in the Activity Bar's **Sessions** tree. The field picker shows each field's current value plus a one-line description of what it does (what this README's comments describe), so you don't need to come back here to remember what e.g. `strictEnv` or `isTransient` means. Each field then gets the control that fits it: Yes/No for the boolean fields (`disabled`, `autoExecuteCommands`, `focus`, `hideFromUser`, `isTransient`, `strictEnv`), a color picker for `color`, a searchable picker (showing every option's actual glyph) for `icon`, a folder/file-aware input for `cwd`/`shellPath`, and a JSON input for `commands`/`waitFor`/`shellArgs` (an array, e.g. `["npm install", "npm run build"]`) and `env` (an object, e.g. `{"NODE_ENV": "production"}`); the remaining fields (`name`, `joinOperator`, `message`) use a plain text input. Leaving an optional field's prompt empty clears it back to its default. Sessions also have an inline **Add Session** ($(add)) button on the **Sessions** group (prompts for a name and creates it empty) and an inline **Add Terminal** ($(add)) button on each session (appends a new standalone terminal) and each split-terminal group (appends a new terminal to that group); both prompt for a name validated against every terminal name already used in any session. Sessions, split-terminal groups, and individual terminals (standalone or inside a group) all have inline **Move Up**/**Move Down** buttons to reorder them.
 
 ### Specify terminal icon and color
 
@@ -687,6 +740,22 @@ Run specific terminals directly via keyboard shortcuts by adding custom keybindi
 | --------- | -------- | ------------------------------------------------------------------------------ |
 | `name`    | No       | Terminal name to run. If omitted, shows a picker with all available terminals. |
 | `session` | No       | Limit search to a specific session.                                            |
+
+Activate a whole session the same way:
+
+```json
+{
+  "key": "ctrl+alt+d",
+  "command": "terminal-organizer-vscode.active-session-by-name",
+  "args": { "session": "dev", "keepExistingTerminals": true }
+}
+```
+
+| Argument                | Required | Description                                                                                     |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `session`               | No       | Session to activate. If omitted, shows a picker.                                                |
+| `project`               | No       | Project (folder name) to look in. If several projects have the session, a picker asks which one. |
+| `keepExistingTerminals` | No       | `true` keeps the open terminals even when the `keepExistingTerminals` setting is off.           |
 
 ### Optional: hide terminal commands in Explorer descriptions
 

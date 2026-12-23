@@ -3,7 +3,7 @@
     "displayName": "Terminal Organizer VSCode",
     "description": "Elevate your terminal experience! Effortlessly configuration, seamlessly restore your last session, and manage sessions with ease. Personalize your workspace with colorful themes and boost productivity by importing commands swiftly.",
     "icon": "assets/logo.png",
-    "version": "1.0.29",
+    "version": "1.0.30",
     "main": "./dist/extension.js",
     "browser": "./dist/web/extension.js",
     "preview": false,
@@ -306,6 +306,11 @@
                 "command": "terminal-organizer-vscode.run-terminal-by-name",
                 "category": "Terminal Organizer",
                 "title": "Run Terminal by Name"
+            },
+            {
+                "command": "terminal-organizer-vscode.active-session-by-name",
+                "category": "Terminal Organizer",
+                "title": "Activate Session by Name"
             },
             {
                 "command": "terminal-organizer-vscode.edit-config-activity",
@@ -944,6 +949,21 @@
                     "type": "boolean",
                     "default": false,
                     "markdownDescription": "Write every session/terminal launch to the **Terminal Organizer** output channel: the sessions file, options, environment, and for each terminal its `cwd`, commands, shell, variables and `env` - before and after resolution, with where each value came from (project or workspace-level `sessions.json`, `settings.json`, global variables, an environment, or a default). Masked environment values stay masked. Open the log with **Terminal Organizer: Show Launch Log**."
+                },
+                "terminal-organizer-vscode.commandFinishNotification": {
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "failure",
+                        "always"
+                    ],
+                    "enumDescriptions": [
+                        "No notifications.",
+                        "Only when the commands fail.",
+                        "When the commands finish, successfully or not."
+                    ],
+                    "default": "off",
+                    "markdownDescription": "Show a notification when the configured commands of a terminal launched by Terminal Organizer finish. Commands you run in it yourself and ones stopped with Ctrl+C are not notified about. Needs VS Code 1.93+ and [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration)."
                 },
                 "terminal-organizer-vscode.globalVariables": {
                     "type": "object",

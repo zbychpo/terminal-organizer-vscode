@@ -1,6 +1,10 @@
 import * as terminalBrowserify from '@vscode-utility/terminal-browserify';
 import * as vscode from 'vscode';
 import { Configuration } from '../configuration/configuration';
+import { setConfiguredCommandLine } from './command-status';
+import { constants } from './constants';
+import { getLogChannel } from './launch-log';
+import { planWaits, startWhenReady } from './wait-for';
 import { substituteVariablesDeep } from './variable-substitution';
 import { resolveVscodeVariablesDeep } from './vscode-variable-resolver';
 
@@ -168,18 +172,49 @@ export type LaunchTerminalsParams = {
   // Open terminals to use as they are, by session item.
   reused?: Map<any, vscode.Terminal>;
   onCreate?: (item) => void;
+  // A single terminal/group: its "waitFor" may name terminals of the session
+  // that aren't launched with it, which is not worth a warning.
+  isPartOfSession?: boolean;
+};
+
+var ignoredWaitReasons = {
+  invalid: constants.waitForInvalid,
+  unknown: constants.waitForUnknownTerminal,
+  circular: constants.waitForCircular
 };
 
 // Creates a session's terminals, except the reused ones. A split-terminal
 // group with only some of its terminals open gets the missing ones split off
-// an open one.
-export var launchTerminals = ({ session, scopeId, sessionId, theme, noClear, reused = new Map(), onCreate }: LaunchTerminalsParams) => {
-  const { createTerminal } = terminalBrowserify.TerminalApi.instance();
+// an open one. A terminal with "waitFor" is created empty, and gets its
+// commands when the conditions are met - after this function returns.
+export var launchTerminals = ({ session, scopeId, sessionId, theme, noClear, reused = new Map(), onCreate, isPartOfSession = false }: LaunchTerminalsParams) => {
+  const api = terminalBrowserify.TerminalApi.instance();
+  const { createTerminal } = api;
+  const items = session.flat();
+  const { waits, ignored } = planWaits(items, new Set(reused.keys()));
+  const terminals = new Map<any, vscode.Terminal>(reused);
   const themeService = new terminalBrowserify.ThemeService(theme);
+  // As createTerminal() joins them.
+  const getCommandLine = (item) => (item.commands || []).join(` ${api.getJoinOperator(item.joinOperator)} `);
   const create = (item, kind: Parameters<typeof createTerminal>[2]) => {
     onCreate?.(item);
-    const terminal = createTerminal(themeService, item, kind, noClear);
+    const { waitFor: _waitFor, ...options } = item;
+    const conditions = waits.get(item);
+    const terminal = conditions
+      ? createTerminal(
+          themeService,
+          {
+            ...options,
+            commands: [],
+            message: [options.message, constants.waitForTerminalMessage.replace("{conditions}", () => conditions.map((c) => c.text).join(", "))].filter(Boolean).join("\r\n")
+          },
+          kind,
+          true
+        )
+      : createTerminal(themeService, options, kind, noClear);
     setTerminalOwner(terminal, { scopeId, sessionId, name: item.name });
+    setConfiguredCommandLine(terminal, getCommandLine(item));
+    terminals.set(item, terminal);
     return terminal;
   };
   session.forEach((sessionItem) => {
@@ -198,4 +233,29 @@ export var launchTerminals = ({ session, scopeId, sessionId, theme, noClear, reu
       }
     }
   });
+  const reusedTerminals = new Set(reused.values());
+  waits.forEach((conditions, item) => {
+    const terminal = terminals.get(item)!;
+    startWhenReady({
+      terminal,
+      conditions,
+      getTerminal: (name) => terminals.get(items.find((other) => other.name === name)),
+      isReused: (other) => reusedTerminals.has(other),
+      start: () => {
+        // Private in the package's typings.
+        const clearCommand = noClear ? "" : (api as any).getClearCommand();
+        if (clearCommand) {
+          terminal.sendText(` ${clearCommand}`, true);
+        }
+        terminal.sendText(getCommandLine(item), !!item.autoExecuteCommands);
+      }
+    });
+  });
+  const warnings = ignored
+    .filter(({ reason }) => !(isPartOfSession && reason === "unknown"))
+    .map(({ item, text, reason }) => ignoredWaitReasons[reason].replace("{terminal}", () => item.name).replace("{condition}", () => text));
+  if (warnings.length > 0) {
+    warnings.forEach((warning) => getLogChannel().warn(warning));
+    vscode.window.showWarningMessage(warnings.join(" "));
+  }
 };

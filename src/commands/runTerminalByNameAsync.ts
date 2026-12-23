@@ -36,7 +36,7 @@ var getTerminalQuickPickItems = (sessions) => {
 };
 // Scopes to search: the one named by args.project (a workspace folder name,
 // or the workspace-level scope's name) when given, otherwise all of them.
-var getScopesToSearch = (project) => {
+export var getScopesToSearch = (project) => {
   const scopes = Configuration.all();
   if (!project) {
     return scopes;

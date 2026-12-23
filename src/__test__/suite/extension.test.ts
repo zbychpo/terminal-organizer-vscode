@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -19,6 +20,9 @@ import { TreeProvider } from '../../explorer/tree-provider';
 import { findEnvironmentSource, getLogChannel, logLaunch } from '../../utils/launch-log';
 import { closeSessionActivityAsync, closeTerminalActivityAsync, restartSessionActivityAsync } from '../../commands/runningTerminalsActivityAsync';
 import { findOpenTerminals, getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals } from '../../utils/existing-terminals';
+import { getCommandStatus, isTrackedCommandLine, setCommandStatus, shouldNotify, toFinishedStatus, trackCommandStatus } from '../../utils/command-status';
+import { isPortOpen, parseWaitFor, planWaits } from '../../utils/wait-for';
+import { activeSessionByNameAsync } from '../../commands/activeSessionByNameAsync';
 import { activeAsync } from '../../commands/activeAsync';
 import { sendToCurrentTerminalActivityAsync } from '../../commands/terminalCommandActivityAsync';
 import { mergeSavedSession } from '../../commands/saveAsync';
@@ -1249,4 +1253,183 @@ suite('Terminal Organizer Extension Test Suite', () => {
             }
         });
     }).timeout(40000);
+
+    const waitUntil = async (isDone: () => boolean, message: string, timeoutMs = 10000) => {
+        for (const end = Date.now() + timeoutMs; !isDone() && Date.now() < end; ) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        assert.ok(isDone(), message);
+    };
+    const disposeTestTerminals = () => vscode.window.terminals.filter((t) => t.name.startsWith('zz-')).forEach((t) => t.dispose());
+    const launch = (session: any[], params = {}) => {
+        launchTerminals({ session, scopeId: 'zz-scope', sessionId: 'zz', theme: 'default', noClear: true, ...params });
+        return (name: string) => vscode.window.terminals.find((t) => t.name === name)!;
+    };
+    // Resolves with the port of a server that accepts connections.
+    const listen = (port = 0) => new Promise<net.Server>((resolve, reject) => {
+        const server = net.createServer((socket) => socket.destroy());
+        server.once('error', reject);
+        server.listen(port, '127.0.0.1', () => resolve(server));
+    });
+    const close = (server: net.Server) => new Promise<void>((resolve) => server.close(() => resolve()));
+
+    test('parseWaitFor accepts a string or a list and reports malformed conditions', () => {
+        assert.deepStrictEqual(parseWaitFor(undefined), { conditions: [], invalid: [] });
+        assert.deepStrictEqual(parseWaitFor('port:5432').conditions, [{ kind: 'port', host: undefined, port: 5432, text: 'port:5432' }]);
+        const { conditions, invalid } = parseWaitFor(['port:db.local:80', 'terminal:npm install', 'port:99999', 'port:${variable:x}', 'db', 5432]);
+        assert.deepStrictEqual(conditions, [
+            { kind: 'port', host: 'db.local', port: 80, text: 'port:db.local:80' },
+            { kind: 'terminal', name: 'npm install', text: 'terminal:npm install' }
+        ]);
+        assert.deepStrictEqual(invalid, ['port:99999', 'port:${variable:x}', 'db', '5432']);
+    });
+
+    test('planWaits leaves out unknown and circular terminals, and skips reused ones', () => {
+        const a = { name: 'a', waitFor: ['terminal:b', 'port:1'] };
+        const b = { name: 'b', waitFor: 'terminal:a' };
+        const c = { name: 'c', waitFor: ['terminal:a', 'terminal:nope'] };
+        const self = { name: 'self', waitFor: 'terminal:self' };
+        const { waits, ignored } = planWaits([a, b, c, self]);
+        assert.deepStrictEqual([...waits].map(([item, conditions]) => [item.name, conditions.map((x) => x.text)]), [['a', ['port:1']], ['c', ['terminal:a']]]);
+        assert.deepStrictEqual(ignored.map((x) => [x.item.name, x.text, x.reason]), [
+            ['c', 'terminal:nope', 'unknown'], ['a', 'terminal:b', 'circular'], ['b', 'terminal:a', 'circular'], ['self', 'terminal:self', 'circular']
+        ]);
+        const reused = planWaits([a, b], new Set([a]));
+        assert.deepStrictEqual([...reused.waits.keys()], [b], 'an open terminal does not wait, so there is no cycle');
+    });
+
+    test('Command status: the clear command is not tracked, and notifications follow the setting', () => {
+        assert.deepStrictEqual([' cls', 'clear', '', 'npm run clear'].map(isTrackedCommandLine), [false, false, false, true]);
+        assert.strictEqual(toFinishedStatus(undefined).state, 'finished');
+        const notified = (mode: string) => [0, 1, 130, undefined].map((code) => shouldNotify(mode, toFinishedStatus(code)));
+        assert.deepStrictEqual(notified('off'), [false, false, false, false]);
+        assert.deepStrictEqual(notified('failure'), [false, true, false, false]);
+        assert.deepStrictEqual(notified('always'), [true, true, false, false]);
+    });
+
+    test('waitFor port: the terminal opens at once, and gets its commands when the port accepts connections', async () => {
+        const probe = await listen();
+        const { port } = probe.address() as net.AddressInfo;
+        assert.strictEqual(await isPortOpen(port), true);
+        await close(probe);
+        assert.strictEqual(await isPortOpen(port), false);
+        let server: net.Server | undefined;
+        try {
+            const get = launch([{ name: 'zz-api', commands: ['one', 'two'], joinOperator: ';', waitFor: `port:${port}` }]);
+            const sent: any[] = [];
+            const terminal = get('zz-api');
+            (terminal as any).sendText = (...args: any[]) => sent.push(args);
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            assert.deepStrictEqual(sent, [], 'nothing is sent while the port is closed');
+            assert.strictEqual(getCommandStatus(terminal)?.state, 'waiting');
+            server = await listen(port);
+            await waitUntil(() => sent.length > 0, 'the commands are sent');
+            assert.deepStrictEqual(sent, [['one ; two', false]]);
+            assert.strictEqual(getCommandStatus(terminal), undefined);
+        } finally {
+            disposeTestTerminals();
+            if (server) {
+                await close(server);
+            }
+        }
+    }).timeout(20000);
+
+    test('waitFor terminal: a failed dependency keeps it waiting, a successful one starts it, and running something else cancels it', async () => {
+        try {
+            const get = launch([[{ name: 'zz-install' }, { name: 'zz-app', commands: ['app'], autoExecuteCommands: true, waitFor: ['terminal:zz-install'] }], { name: 'zz-other', commands: ['other'], waitFor: 'terminal:zz-install' }]);
+            const sent: string[] = [];
+            ['zz-app', 'zz-other'].forEach((name) => ((get(name) as any).sendText = (text: string, execute: boolean) => sent.push(`${text} ${execute}`)));
+            setCommandStatus(get('zz-install'), { state: 'running' });
+            setCommandStatus(get('zz-install'), toFinishedStatus(1));
+            assert.deepStrictEqual(sent, []);
+            setCommandStatus(get('zz-other'), { state: 'running' });
+            setCommandStatus(get('zz-install'), toFinishedStatus(0));
+            assert.deepStrictEqual(sent, ['app true']);
+            assert.strictEqual(getCommandStatus(get('zz-other'))?.state, 'running');
+        } finally {
+            disposeTestTerminals();
+        }
+    }).timeout(20000);
+
+    test('Shell integration: a real command unlocks the terminal waiting for it, and the statuses follow', async function () {
+        this.timeout(60000);
+        const tracker = trackCommandStatus();
+        try {
+            const probe = vscode.window.createTerminal('zz-probe');
+            for (let i = 0; i < 400 && !probe.shellIntegration; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+            if (!probe.shellIntegration) {
+                this.skip();
+            }
+            const get = launch([
+                { name: 'zz-second', commands: ['node -e "process.exit(3)"'], autoExecuteCommands: true, waitFor: 'terminal:zz-first' },
+                { name: 'zz-first', commands: ['node -e "setTimeout(()=>{},1500)"'], autoExecuteCommands: true }
+            ], { noClear: false });
+            const states: string[] = [];
+            const record = () => {
+                const state = `${getCommandStatus(get('zz-first'))?.state}/${getCommandStatus(get('zz-second'))?.state}`;
+                if (states[states.length - 1] !== state) {
+                    states.push(state);
+                }
+            };
+            await waitUntil(() => (record(), getCommandStatus(get('zz-second'))?.state === 'failed'), `the second one ran: ${states}`, 30000);
+            // PowerShell reports 1 for any failed program.
+            assert.ok([1, 3].includes(getCommandStatus(get('zz-second'))!.exitCode!));
+            assert.ok(states.includes('running/waiting'), `it waited for the first one: ${states}`);
+            assert.strictEqual(getCommandStatus(get('zz-first'))?.state, 'succeeded');
+        } finally {
+            tracker.dispose();
+            disposeTestTerminals();
+        }
+    });
+
+    test('The tree shows waiting, running, finished and failed commands', async () => {
+        const content = { sessions: { dev: [{ name: 'zz-api', commands: ['cmd'], waitFor: 'port:1' }, { name: 'zz-web' }] } };
+        await withSessionsFile(content, async (configuration) => {
+            try {
+                const get = launch([{ name: 'zz-api' }], { scopeId: configuration.id, sessionId: 'dev' });
+                const provider = new TreeProvider();
+                const read = async () => {
+                    const roots: any[] = await provider.getChildren(undefined as any) as any;
+                    const flat = (items: any[]): any[] => items.flatMap((i) => [i, ...flat(i.children || [])]);
+                    const dev = flat(roots).find((i) => i.contextValue === 'session-context' && i.sessionId === 'dev' && i.scopeId === configuration.id);
+                    return { session: dev.description, terminal: dev.children[0] };
+                };
+                const seen: string[] = [];
+                for (const status of [{ state: 'waiting' }, { state: 'running' }, toFinishedStatus(0), toFinishedStatus(2)]) {
+                    setCommandStatus(get('zz-api'), status as any);
+                    seen.push((await read()).terminal.description);
+                }
+                assert.deepStrictEqual(seen, ['⏳ cmd', '▶ cmd', '✓ cmd', '✗ 2 cmd']);
+                const { session, terminal } = await read();
+                assert.strictEqual(session, '● 1/2 · ✗ 1 · zz-api, zz-web');
+                const tooltip = terminal.tooltipFactory().value;
+                assert.ok(tooltip.includes('failed (exit code 2)') && tooltip.includes('`port:1`'), tooltip);
+            } finally {
+                disposeTestTerminals();
+            }
+        });
+    }).timeout(20000);
+
+    test('Activate Session by Name launches that session, and can keep the other terminals', async () => {
+        assert.ok((await vscode.commands.getCommands(true)).includes('terminal-organizer-vscode.active-session-by-name'));
+        const content = { active: 'default', noClear: true, sessions: { default: [{ name: 'zz-no' }], dev: [{ name: 'zz-dev' }] } };
+        await withSessionsFile(content, async (_configuration, file) => {
+            const names = () => vscode.window.terminals.map((t) => t.name).filter((n) => n.startsWith('zz-')).sort().join();
+            try {
+                vscode.window.createTerminal('zz-agent');
+                await activeSessionByNameAsync({ session: 'nope' });
+                await activeSessionByNameAsync({ session: 'dev', project: 'nope' });
+                assert.strictEqual(names(), 'zz-agent', 'an unknown session or project launches nothing');
+                await activeSessionByNameAsync({ session: 'dev', keepExistingTerminals: true });
+                await waitUntil(() => names() === 'zz-agent,zz-dev', 'the other terminal is kept');
+                assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).active, 'dev');
+                await activeSessionByNameAsync({ session: 'dev' });
+                await waitUntil(() => names() === 'zz-dev', 'by default the settings decide');
+            } finally {
+                disposeTestTerminals();
+            }
+        });
+    }).timeout(30000);
 });

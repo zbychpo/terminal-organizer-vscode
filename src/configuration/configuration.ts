@@ -27,7 +27,7 @@ export class Configuration {
   static defaultSessionFileLocations = [".vscode/sessions.json", "sessions.json"];
   // Extension settings that control scope discovery rather than describing a
   // session file - kept out of the settings.json -> sessions.json merge in load().
-  static nonSessionSettingKeys = ["sessionFileLocations", "multiRootMode", "globalVariables", "logLaunches", "nestedProjects", "nestedProjectsScanDepth"];
+  static nonSessionSettingKeys = ["sessionFileLocations", "multiRootMode", "globalVariables", "logLaunches", "commandFinishNotification", "nestedProjects", "nestedProjectsScanDepth"];
   // Directory names never scanned for nested projects (besides hidden ones).
   static skippedNestedDirNames = ["node_modules", "bower_components", "__pycache__"];
   static maxScannedDirsPerLevel = 2000;

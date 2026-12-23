@@ -55,13 +55,13 @@ export var activeByTerminalAsync = async (configuration: Configuration, sessionI
         vscode.window.showWarningMessage(constants.groupTerminalWillBeDisabled);
         return;
       }
-      launchTerminals({ session: [terminals2], scopeId: configuration.id, sessionId, theme, noClear });
+      launchTerminals({ session: [terminals2], scopeId: configuration.id, sessionId, theme, noClear, isPartOfSession: true });
     } else {
       if (terminal.disabled) {
         vscode.window.showWarningMessage(constants.terminalWillBeDisabled);
         return;
       }
-      launchTerminals({ session: [terminal], scopeId: configuration.id, sessionId, theme, noClear });
+      launchTerminals({ session: [terminal], scopeId: configuration.id, sessionId, theme, noClear, isPartOfSession: true });
     }
   } catch (error) {
     showErrorMessageWithDetail(constants.activeTerminalFailed, error);

@@ -2,6 +2,8 @@ import * as terminalBrowserify from '@vscode-utility/terminal-browserify';
 import * as os from 'os';
 import * as vscode from 'vscode';
 import { findOpenTerminals, resolveTerminalName } from '../utils/existing-terminals';
+import { CommandStatus, getCommandStatus } from '../utils/command-status';
+import { parseWaitFor } from '../utils/wait-for';
 import { Configuration } from '../configuration/configuration';
 import { SessionConfiguration } from '../configuration/interface';
 import { INHERITABLE_OPTION_KEYS, applyGlobalVariables, mergeScopeConfigurations } from '../utils/scope-merge';
@@ -73,12 +75,28 @@ var getRawCommands = (terminal, globalJoinOperator) => {
   const joinOperator = Object.prototype.hasOwnProperty.call(terminal, "joinOperator") || !globalJoinOperator ? terminal.joinOperator : globalJoinOperator;
   return terminal.commands?.join(terminalBrowserify.TerminalApi.instance().getJoinOperator(joinOperator));
 };
-// "● " before the description of a terminal that's open, "● 1/3" for a session
-// or split group with some of its terminals open.
+// A mark before the description of a terminal that's open: what its last command
+// is doing, or just "●" when that's not known. "● 1/3" for a session or split
+// group with some of its terminals open, and "✗ 1" when commands failed there.
+type OpenState = { isOpen: boolean; status?: CommandStatus };
 var runningMark = "●";
-var withRunningMark = (isRunning: boolean, description?: string) => (isRunning ? [runningMark, description].filter(Boolean).join(" ") : description);
-var withRunningCount = (running: number, total: number, description?: string) =>
-  running > 0 ? [`${runningMark} ${running}/${total}`, description].filter(Boolean).join(" · ") : description;
+var stateMarks = { waiting: "⏳", running: "▶", succeeded: "✓", failed: "✗", finished: runningMark };
+var getMark = ({ status }: OpenState) => (status ? `${stateMarks[status.state]}${status.state === "failed" ? ` ${status.exitCode}` : ""}` : runningMark);
+var withRunningMark = (openState: OpenState, description?: string) => (openState.isOpen ? [getMark(openState), description].filter(Boolean).join(" ") : description);
+var withRunningCount = (states: OpenState[], description?: string) => {
+  const open = states.filter((s) => s.isOpen).length;
+  const failed = states.filter((s) => s.status?.state === "failed").length;
+  return open > 0 ? [`${runningMark} ${open}/${states.length}`, failed > 0 && `${stateMarks.failed} ${failed}`, description].filter(Boolean).join(" · ") : description;
+};
+var statusMarkdown = ({ isOpen, status }: OpenState) =>
+  isOpen && status
+    ? `**Status**: ${constants.commandStateLabels[status.state]}${status.state === "failed" ? ` (exit code ${status.exitCode})` : ""}${os.EOL}${os.EOL}`
+    : "";
+var waitForMarkdown = (terminal) => {
+  const { conditions, invalid } = parseWaitFor(terminal.waitFor);
+  const texts = [...conditions.map((c) => c.text), ...invalid];
+  return texts.length > 0 ? `**Waits for**: ${texts.map((text) => `\`${text}\``).join(", ")}${os.EOL}${os.EOL}` : "";
+};
 export class TKTreeItem extends vscode.TreeItem {
   children?: any[];
   source?: string;
@@ -278,9 +296,13 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
         "hideCommandsInExplorerDescriptions"
       );
       const themeService = new terminalBrowserify.ThemeService(theme);
-      const isTerminalRunning = (sessionId: string, terminal) =>
-        !!terminal?.name &&
-        findOpenTerminals({ scopeId: configuration.id, sessionId, names: [resolveTerminalName(terminal.name, resolvedVariable, folderPath)] }).length > 0;
+      // With several copies open, the status of the newest one.
+      const getOpenState = (sessionId: string, terminal): OpenState => {
+        const open = terminal?.name
+          ? findOpenTerminals({ scopeId: configuration.id, sessionId, names: [resolveTerminalName(terminal.name, resolvedVariable, folderPath)] })
+          : [];
+        return { isOpen: open.length > 0, status: open.length > 0 ? getCommandStatus(open[open.length - 1]) : undefined };
+      };
       return assignScopeId([
         this.renderGroupItem({
           label: "Global Configs",
@@ -379,7 +401,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
             return this.renderSessionItem({
               label: sessionName,
               value: session,
-              runningCount: session.flat().filter((t) => isTerminalRunning(sessionName, t)).length,
+              openStates: session.flat().map((t) => getOpenState(sessionName, t)),
               environmentNames: getAssignedEnvironmentNames(environments, undefined, environmentContext.sessionEnvironmentNames),
               openNodeOnStart,
               hideCommands: isHideCommandsInExplorer,
@@ -388,7 +410,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
                   const terminalGroupName = terminalOrTerminalArray?.[0].name;
                   return this.renderTerminalArrayItem({
                     terminals: terminalOrTerminalArray,
-                    runningCount: terminalOrTerminalArray.filter((t) => isTerminalRunning(sessionName, t)).length,
+                    openStates: terminalOrTerminalArray.map((t) => getOpenState(sessionName, t)),
                     sessionId: sessionName,
                     terminalArrayIndex: index,
                     variable: resolvedVariable,
@@ -399,7 +421,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
                     children: terminalOrTerminalArray.map(
                       (t) => this.renderTerminalItem({
                         terminal: t,
-                        isRunning: isTerminalRunning(sessionName, t),
+                        openState: getOpenState(sessionName, t),
                         theme: themeService,
                         sessionId: sessionName,
                         terminalArrayIndex: index,
@@ -415,7 +437,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
                 }
                 return this.renderTerminalItem({
                   terminal: terminalOrTerminalArray,
-                  isRunning: isTerminalRunning(sessionName, terminalOrTerminalArray),
+                  openState: getOpenState(sessionName, terminalOrTerminalArray),
                   theme: themeService,
                   sessionId: sessionName,
                   terminalArrayIndex: index,
@@ -502,10 +524,10 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
       return item;
     };
     this.renderSessionItem = (params) => {
-      const { label, value, runningCount = 0, children: children2, environmentNames = [], openNodeOnStart = [], hideCommands: hideCommandsInExplorerDescriptions = false } = params;
+      const { label, value, openStates = [], children: children2, environmentNames = [], openNodeOnStart = [], hideCommands: hideCommandsInExplorerDescriptions = false } = params;
       const terminalNames = value.map((s) => Array.isArray(s) ? `[${s.map((v) => v.name).join(", ")}]` : s.name);
       const item = new TKTreeItem(label, children2);
-      item.description = withRunningCount(runningCount, value.flat().length, hideCommandsInExplorerDescriptions ? undefined : terminalNames.join(", "));
+      item.description = withRunningCount(openStates, hideCommandsInExplorerDescriptions ? undefined : terminalNames.join(", "));
       item.tooltip = new vscode.MarkdownString(`### **${label}**${os.EOL}${environmentsMarkdown(environmentNames)}${terminalNames.map((t) => `- ${t}`).join(os.EOL)}`);
       item.contextValue = "session-context";
       item.iconPath = new vscode.ThemeIcon("versions");
@@ -514,10 +536,10 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
       return item;
     };
     this.renderTerminalArrayItem = (params) => {
-      const { terminals, runningCount = 0, children: children2, sessionId, terminalArrayIndex, variable, environmentContext, joinOperator, folderPath, openNodeOnStart = [] } = params;
+      const { terminals, openStates = [], children: children2, sessionId, terminalArrayIndex, variable, environmentContext, joinOperator, folderPath, openNodeOnStart = [] } = params;
       const label = terminals.map((t) => t.name).join(", ");
       const item = new TKTreeItem(`[${label}]`, children2);
-      item.description = withRunningCount(runningCount, terminals.length, "");
+      item.description = withRunningCount(openStates, "");
       item.tooltipFactory = () => new vscode.MarkdownString(`### **[${label}]**${os.EOL}`).appendMarkdown(
         terminals.map((terminal) => {
           const { name, disabled } = terminal;
@@ -542,17 +564,17 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
       return item;
     };
     this.renderTerminalItem = (params) => {
-      const { terminal, isRunning = false, theme, sessionId, terminalArrayIndex, terminalGroupName, variable, environmentContext, joinOperator, folderPath, hideCommands = false } = params;
+      const { terminal, openState = { isOpen: false }, theme, sessionId, terminalArrayIndex, terminalGroupName, variable, environmentContext, joinOperator, folderPath, hideCommands = false } = params;
       const { name: terminalName = "(empty)" } = terminal;
       const icon = theme.getIcon(terminal.icon, terminalGroupName, terminalName);
       const color = theme.getColor(terminal.color, terminalGroupName, terminalName);
       const item = new TKTreeItem(terminalName);
-      item.description = withRunningMark(isRunning, hideCommands ? undefined : getRawCommands(terminal, joinOperator));
+      item.description = withRunningMark(openState, hideCommands ? undefined : getRawCommands(terminal, joinOperator));
       item.tooltipFactory = () => {
         const { rawCommands: terminalCommands, resolvedCommands, env, resolvedEnv } = buildResolvedTerminalPreview(terminal, variable, environmentContext, joinOperator, folderPath);
         const environmentNames = getAssignedEnvironmentNames(environmentContext.environments, terminal, environmentContext.sessionEnvironmentNames);
         const tooltip = new vscode.MarkdownString(
-          `### **${terminalName}**${terminal.disabled ? " (disabled)" : ""}${os.EOL}${os.EOL}${descriptionMarkdown(terminal)}${environmentsMarkdown(environmentNames, environmentContext.sessionEnvironmentNames)}`
+          `### **${terminalName}**${terminal.disabled ? " (disabled)" : ""}${os.EOL}${os.EOL}${descriptionMarkdown(terminal)}${statusMarkdown(openState)}${waitForMarkdown(terminal)}${environmentsMarkdown(environmentNames, environmentContext.sessionEnvironmentNames)}`
         ).appendCodeblock(`${terminalCommands}`, "sh");
         if (resolvedCommands && resolvedCommands !== terminalCommands) {
           tooltip.appendMarkdown(`${os.EOL}**Resolved command**`).appendCodeblock(`${resolvedCommands}`, "sh");
