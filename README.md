@@ -12,16 +12,9 @@
 
 Terminal Organizer helps you define, launch, and manage repeatable VS Code terminal sessions. Create named sessions for your projects, restore them automatically when VS Code starts, import commands from common project files, and keep terminals recognizable with colors, icons, and themes.
 
+![A running session: its terminals, and their status in the Terminal Organizer view](img/session-start.png)
 
 > **Terminal Organizer** is a fork/clone of [**Terminal Keeper**](https://marketplace.visualstudio.com/items?itemName=nguyenngoclong.terminal-keeper), originally created by **Nguyen Ngoc Long**.
-
-<p align="center">
-  <img src="img/terminal-organizer-vscode-showcase.gif">
-  <img src="img/terminal-organizer-vscode-showcase-reverse.gif">
-</p>
-
-Terminal Organizer helps you define, launch, and manage repeatable VS Code terminal sessions. Create named sessions for your projects, restore them automatically when VS Code starts, import commands from common project files, and keep terminals recognizable with colors, icons, and themes.
-
 
 [![Github](https://img.shields.io/badge/Github-F15689?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sponsors/zbychpo)
 
@@ -90,14 +83,12 @@ It's aimed at developers who frequently work in the terminal inside VS Code and 
 
 ## Quick start
 
-![Activate the last used terminal session](img/active-default-session.gif)
-
 1. Open the Command Palette using Ctrl + Shift + P (Windows) or Cmd + Shift + P (macOS).
 2. Type Terminal Organizer and select your desired action, such as:
    - Generate Configuration
    - Open Configuration
-   - Activate Session
-   - Import Session
+   - Active Session
+   - Save Session
    - Remove Session
 
 > If this is your first time using Terminal Organizer, you'll be prompted to generate a configuration. Choose "Yes" to create and customize your settings.
@@ -112,6 +103,11 @@ A typical workflow looks like this:
 ### Built-in themes
 
 <p align="center">
+  <img src="img/terminal-organizer-vscode-showcase.gif">
+  <img src="img/terminal-organizer-vscode-showcase-reverse.gif">
+</p>
+
+<p align="center">
   <img src="img/terminal-organizer-vscode-theme.png">
 </p>
 
@@ -122,79 +118,7 @@ Prefer a different look every time? Switch to the **Dice** theme for randomly ge
 
 Manage all your terminal sessions from a dedicated Activity Bar view. Create, edit, activate, duplicate, reorder, import, or remove sessions and terminals without leaving the explorer.
 
-![Terminal Organizer Activity Bar](img/terminal-organizer-vscode-activity.gif)
-
-### Drag and drop ✨
-
-Drag sessions, split-terminal groups and terminals in the Activity Bar to reorder them:
-
-| Drag | Onto | Result |
-|---|---|---|
-| Session | Another session | Takes its place in the list. |
-| Terminal or group | A terminal | Takes its place, also in another session. A terminal dropped on one inside a group joins that group. |
-| Terminal | A group | Joins the group, at the end. |
-| Group | A group | Takes its place. |
-| Terminal or group | A session | Moves to the end of the session. This also takes a terminal out of its group. |
-
-A group left with a single terminal becomes a regular terminal. Items can't be moved to another project.
-
-### Import sessions from project files ✨
-
-Skip the manual setup by importing commands directly from common project files such as `package.json`, `composer.json`, `Makefile`, `Pipfile`, Docker Compose files, `justfile`, `Taskfile.yml`, Gradle, Ant, Grunt, Gulp, and VS Code's own `.vscode/tasks.json`. Re-importing into the same session updates any terminal whose name already matches instead of duplicating it.
-
-![Terminal Organizer Import](img/terminal-organizer-vscode-import.gif)
-
-- **Docker Compose:** one terminal per service, e.g. `docker compose up db`. A file with a non-default name is passed with `-f`.
-- **justfile:** recipes that need arguments and private ones are skipped.
-- **Taskfile.yml:** internal and wildcard tasks are skipped.
-
-### Generate configuration
-
-Generate a ready-to-use configuration file for the current workspace, starting with a single empty `default` session so you can build it up from scratch - add terminals through the Activity Bar or by importing commands from a project file.
-
-![Generate configuration templates](img/generate-configuration.gif)
-
-### Activate on startup
-
-Automatically restore your preferred terminal session whenever you open the workspace, so your development environment is ready to go immediately.
-
-![Activate on startup](img/active-on-startup.gif)
-
-By default this closes the terminals VS Code has just restored. To keep them, see [Keeping existing terminals](#keeping-existing-terminals-).
-
-### Distinct random colors and icons
-
-Keep terminals easy to distinguish with automatically generated colors and icons. Every terminal gets its own visual identity without any manual configuration.
-
-![Distinct random colors and icons](img/auto-theme.gif)
-
-### Choose a session to activate
-
-Quickly switch between multiple saved sessions using the Command Palette. Perfect for projects with different development, testing, or deployment workflows.
-
-![Choose a session to activate](img/active-session.gif)
-
-Need more than one session running together? **Activate Multiple Sessions** (also available from the Activity Bar's title bar, next to **Active Session**) lets you check off several sessions at once and activates them one after another without killing the terminals from the sessions activated just before it.
-
-### Launch sessions in any workspace directory
-
-Start a session from the current workspace or any folder you choose, making it easy to reuse the same configuration across multiple projects.
-
-![Launch sessions in any workspace directory](img/active-session-here.gif)
-
-### Remove unwanted sessions
-
-Keep your configuration clean by deleting sessions you no longer use directly from the Command Palette or Activity Bar.
-
-![Remove unwanted sessions](img/remove-session.gif)
-
-### Quick configuration access
-
-Open your Terminal Organizer configuration with a single command whenever you need to review or update your sessions.
-
-![Quick open configuration](img/open-configuration.gif)
-
-Each setting under the Activity Bar's **Global Configs** group also has an inline **edit** (pencil) button, so you don't have to open `sessions.json`/`settings.json` by hand: it picks the right control for the setting - Yes/No for on/off settings, a theme picker for `theme`, a session picker for `active`, a list with explanations for `existingTerminalAction`, and a multi-select list (Global Configs, Variables, Environments, session names, split-terminal group names, environment names) for `openNodeOnStart`.
+![The Terminal Organizer view: sessions with their status, variables and environments](img/activity-bar.png)
 
 ### Open terminals in the Activity Bar ✨
 
@@ -217,6 +141,60 @@ With VS Code 1.93+ and [shell integration](https://code.visualstudio.com/docs/te
 To get a notification when a terminal's configured commands finish, set `"terminal-organizer-vscode.commandFinishNotification"` to `"failure"` or `"always"` (default `"off"`).
 
 Terminals restored by VS Code or opened by hand are recognized by name, as described in [Keeping existing terminals](#keeping-existing-terminals-). So when two sessions have a terminal with the same name, a restored one is shown as open, and closed, in both.
+
+### Drag and drop ✨
+
+Drag sessions, split-terminal groups and terminals in the Activity Bar to reorder them:
+
+| Drag | Onto | Result |
+|---|---|---|
+| Session | Another session | Takes its place in the list. |
+| Terminal or group | A terminal | Takes its place, also in another session. A terminal dropped on one inside a group joins that group. |
+| Terminal | A group | Joins the group, at the end. |
+| Group | A group | Takes its place. |
+| Terminal or group | A session | Moves to the end of the session. This also takes a terminal out of its group. |
+
+A group left with a single terminal becomes a regular terminal. Items can't be moved to another project.
+
+### Import sessions from project files ✨
+
+Skip the manual setup by importing commands directly from common project files such as `package.json`, `composer.json`, `Makefile`, `Pipfile`, Docker Compose files, `justfile`, `Taskfile.yml`, Gradle, Ant, Grunt, Gulp, and VS Code's own `.vscode/tasks.json`. Re-importing into the same session updates any terminal whose name already matches instead of duplicating it.
+
+![Importing services from a Docker Compose file](img/import.png)
+
+- **Docker Compose:** one terminal per service, e.g. `docker compose up db`. A file with a non-default name is passed with `-f`.
+- **justfile:** recipes that need arguments and private ones are skipped.
+- **Taskfile.yml:** internal and wildcard tasks are skipped.
+
+### Generate configuration
+
+Generate a ready-to-use configuration file for the current workspace, starting with a single empty `default` session so you can build it up from scratch - add terminals through the Activity Bar or by importing commands from a project file.
+
+### Activate on startup
+
+Automatically restore your preferred terminal session whenever you open the workspace, so your development environment is ready to go immediately.
+
+By default this closes the terminals VS Code has just restored. To keep them, see [Keeping existing terminals](#keeping-existing-terminals-).
+
+### Choose a session to activate
+
+Quickly switch between multiple saved sessions using the Command Palette. Perfect for projects with different development, testing, or deployment workflows.
+
+Need more than one session running together? **Activate Multiple Sessions** (also available from the Activity Bar's title bar, next to **Active Session**) lets you check off several sessions at once and activates them one after another without killing the terminals from the sessions activated just before it.
+
+### Launch sessions in any workspace directory
+
+Start a session from the current workspace or any folder you choose, making it easy to reuse the same configuration across multiple projects.
+
+### Remove unwanted sessions
+
+Keep your configuration clean by deleting sessions you no longer use directly from the Command Palette or Activity Bar.
+
+### Quick configuration access
+
+Open your Terminal Organizer configuration with a single command whenever you need to review or update your sessions.
+
+Each setting under the Activity Bar's **Global Configs** group also has an inline **edit** (pencil) button, so you don't have to open `sessions.json`/`settings.json` by hand: it picks the right control for the setting - Yes/No for on/off settings, a theme picker for `theme`, a session picker for `active`, a list with explanations for `existingTerminalAction`, and a multi-select list (Global Configs, Variables, Environments, session names, split-terminal group names, environment names) for `openNodeOnStart`.
 
 ### More Actions (...) on sessions and terminals ✨
 
@@ -359,6 +337,8 @@ By default, activating a session closes every open terminal first. With `keepExi
 ### Startup order (waitFor) ✨
 
 `waitFor` holds back a terminal's commands until its conditions are met:
+
+![The api terminal waits for the database port and for the install terminal](img/startup-order.png)
 
 ```json
 {
