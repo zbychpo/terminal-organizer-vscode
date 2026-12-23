@@ -9,7 +9,7 @@ export const schemaUri = vscode.Uri.parse(`${schemaScheme}:${configFileVersions.
 
 export function registerSchemaProvider(context: vscode.ExtensionContext) {
   const provider: vscode.TextDocumentContentProvider = {
-    async provideTextDocumentContent(uri: vscode.Uri) {
+    async provideTextDocumentContent() {
       const fileUri = vscode.Uri.joinPath(context.extensionUri, 'schema', 'terminal-organizer-vscode.json');
       const bytes = await vscode.workspace.fs.readFile(fileUri);
       return new TextDecoder('utf-8').decode(bytes);

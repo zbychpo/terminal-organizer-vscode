@@ -109,6 +109,7 @@ export var killAllTerminal = async () => {
     await vscode.commands.executeCommand(sysCommands.terminalTabFocus);
     const isKillProcess = Configuration.getExperimentalConfig("killProcess");
     await terminalBrowserify.TerminalApi.instance().killAllTerminalAsync(isKillProcess);
-  } catch (error) {
+  } catch {
+    // A terminal that takes too long to close must not stop the launch.
   }
 };

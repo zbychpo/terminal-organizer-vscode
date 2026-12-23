@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +22,7 @@ jobs:
           node-version: 22
       # package-lock.json isn't in the repository, so "npm ci" can't be used.
       - run: npm install --no-audit --no-fund
+      - run: npm run lint
       - run: npx tsc --noEmit -p .
       - run: npm run build:webext
       - name: Tests

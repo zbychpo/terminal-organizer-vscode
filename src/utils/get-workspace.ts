@@ -1,4 +1,3 @@
-import * as fsBrowserify from '@vscode-utility/fs-browserify';
 import * as childProcess from 'child_process';
 import * as path from 'path';
 import * as util from 'util';

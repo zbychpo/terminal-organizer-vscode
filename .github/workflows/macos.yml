@@ -1,0 +1,23 @@
+name: macOS
+
+# Separate from CI: GitHub's macOS runners can take so long to become available
+# that the job gets cancelled, which would mark the whole CI run as failed.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run build:webext
+      - run: npm test

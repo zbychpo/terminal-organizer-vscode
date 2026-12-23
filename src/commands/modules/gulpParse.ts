@@ -44,9 +44,6 @@ var parseGulpTask = (line, contents, eol) => {
       if (idx1 === -1) {
         idx1 = line.indexOf('"');
       }
-      if (idx1 !== -1) {
-        eol = eol2;
-      }
     }
   }
   if (idx1 !== -1) {

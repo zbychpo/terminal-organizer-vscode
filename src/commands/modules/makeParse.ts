@@ -6,7 +6,7 @@ var getFileContent = async (filePath) => {
 };
 var suffixRuleTargets = /^(\.\w+|\.\w+\.\w+)$/;
 var patternRuleTargets = /^(%\.\w+|%)$/;
-var ruleTargetExp = /^([\w-.\/ ]+)\s*:[^=]/gm;
+var ruleTargetExp = /^([\w-./ ]+)\s*:[^=]/gm;
 var specialTargets = /* @__PURE__ */ new Set([
   // https://www.gnu.org/software/make/manual/html_node/Special-Targets.html
   ".PHONY",
@@ -49,7 +49,7 @@ var buildCommands = (contents) => {
   const scripts = {};
   const cmd = getCommand();
   let match2;
-  while (match2 = ruleTargetExp.exec(contents)) {
+  while ((match2 = ruleTargetExp.exec(contents))) {
     const tgtName = match2[1];
     if (tgtName.startsWith(".")) {
       continue;

@@ -87,15 +87,15 @@ export async function activate(context: vscode.ExtensionContext) {
       await migrateAsync(args?.[0]);
     }),
     // Clear all terminals
-    vscode.commands.registerCommand(extCommands.clearAll, async (...args) => {
+    vscode.commands.registerCommand(extCommands.clearAll, async () => {
       await clearAllAsync();
     }),
     // Abort all terminals
-    vscode.commands.registerCommand(extCommands.abortAll, async (...args) => {
+    vscode.commands.registerCommand(extCommands.abortAll, async () => {
       await abortAllAsync();
     }),
     // Kill all terminals
-    vscode.commands.registerCommand(extCommands.killAll, async (...args) => {
+    vscode.commands.registerCommand(extCommands.killAll, async () => {
       await killAllAsync();
     }),
     // Run terminal by name

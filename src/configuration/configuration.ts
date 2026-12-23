@@ -93,7 +93,7 @@ export class Configuration {
     try {
       await this.discover();
       return this.scopes.length > 0;
-    } catch (error) {
+    } catch {
       return false;
     }
   }
@@ -726,7 +726,7 @@ export class Configuration {
       if (isUserConfig) {
         await config.update(key, value);
       } else {
-        if (originalContent && originalContent.hasOwnProperty(key)) {
+        if (originalContent && Object.prototype.hasOwnProperty.call(originalContent, key)) {
           originalContent[key] = value;
           originalContentHasBeenChanged = true;
         }

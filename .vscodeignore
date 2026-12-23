@@ -21,7 +21,7 @@ LICENSE.txt.old
 schema/README.md
 **/*.map
 **/*.vsix
-**/.eslintrc*
+eslint.config.mjs
 **/*.ts
 test.env
 .claude/**

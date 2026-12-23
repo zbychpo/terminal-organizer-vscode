@@ -929,7 +929,7 @@ suite('Terminal Organizer Extension Test Suite', () => {
     test('Assigned environments (session, then terminal) replace the active environment; unassigned terminals keep it', () => {
         const environments = {
             dev: { MODE: 'dev', ACTIVE_ONLY: '1' },
-            java8: { JAVA_HOME: 'C:\java8', MODE: 'java8' },
+            java8: { JAVA_HOME: 'C:\\java8', MODE: 'java8' },
             logging: { LOG: 'debug', MODE: 'logging', mask: ['LOG'] }
         };
         const session: any[] = [
@@ -945,8 +945,8 @@ suite('Terminal Organizer Extension Test Suite', () => {
         assert.deepStrictEqual(withoutSession[2][0].env, { MODE: 'dev', ACTIVE_ONLY: '1' }, 'unknown names fall back to the active environment');
 
         const withSession = applyEnvironmentsToTerminals(session, environments, 'dev', ['java8']);
-        assert.deepStrictEqual(withSession[0].env, { JAVA_HOME: 'C:\java8', MODE: 'java8' });
-        assert.deepStrictEqual(withSession[1].env, { JAVA_HOME: 'C:\java8', LOG: 'debug', MODE: 'own' });
+        assert.deepStrictEqual(withSession[0].env, { JAVA_HOME: 'C:\\java8', MODE: 'java8' });
+        assert.deepStrictEqual(withSession[1].env, { JAVA_HOME: 'C:\\java8', LOG: 'debug', MODE: 'own' });
         assert.deepStrictEqual(getTerminalEnvironmentNames(environments, session[1], ['java8'], 'dev'), ['java8', 'logging']);
         assert.deepStrictEqual([...resolveEnvironmentListMaskedNames(environments, ['java8', 'logging'])], ['LOG']);
         assert.deepStrictEqual(session[1].environments, ['logging'], 'the raw session must not be mutated');
