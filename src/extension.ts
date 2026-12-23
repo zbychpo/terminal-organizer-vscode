@@ -54,6 +54,7 @@ import { runTerminalByNameAsync } from './commands/runTerminalByNameAsync';
 import { saveAsync } from './commands/saveAsync';
 import { Configuration } from './configuration/configuration';
 import { registerSchemaProvider, schemaUri } from './configuration/schemaProvider';
+import { TreeDragAndDropController } from './explorer/drag-and-drop';
 import { TreeProvider } from './explorer/tree-provider';
 import { extCommands, ACTIVITY_VIEW_ID, sysCommands, constants } from './utils/constants';
 
@@ -109,8 +110,8 @@ export async function activate(context: vscode.ExtensionContext) {
     trackCommandStatus()
   );
   const treeProvider = new TreeProvider();
-  vscode.window.registerTreeDataProvider(ACTIVITY_VIEW_ID, treeProvider);
   context.subscriptions.push(
+    vscode.window.createTreeView(ACTIVITY_VIEW_ID, { treeDataProvider: treeProvider, dragAndDropController: new TreeDragAndDropController() }),
     vscode.commands.registerCommand(extCommands.refresh, async () => treeProvider.refresh()),
     vscode.commands.registerCommand(extCommands.addSessionActivity, async (treeItem) => {
       await addSessionAsync(treeItem);
@@ -223,6 +224,15 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand(extCommands.importFromTasksActivity, async () => {
       await importAsync("tasks");
+    }),
+    vscode.commands.registerCommand(extCommands.importFromComposeActivity, async () => {
+      await importAsync("compose");
+    }),
+    vscode.commands.registerCommand(extCommands.importFromJustActivity, async () => {
+      await importAsync("just");
+    }),
+    vscode.commands.registerCommand(extCommands.importFromTaskfileActivity, async () => {
+      await importAsync("taskfile");
     }),
     vscode.commands.registerCommand(extCommands.editConfigActivity, async (configTreeItem) => {
       await editConfigAsync(configTreeItem);

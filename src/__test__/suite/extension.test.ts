@@ -11,6 +11,11 @@ import { applyEnvironmentToTerminals, resolveEnvironmentVariables, hasCircularIn
 import { swapAdjacent } from '../../utils/reorder';
 import { mergeImportedTerminals } from '../../commands/importAsync';
 import { buildCommands as buildTasksCommands } from '../../commands/modules/tasksParse';
+import { buildCommands as buildComposeCommands } from '../../commands/modules/composeParse';
+import { buildCommands as buildJustCommands } from '../../commands/modules/justParse';
+import { buildCommands as buildTaskfileCommands } from '../../commands/modules/taskfileParse';
+import { TreeDragAndDropController } from '../../explorer/drag-and-drop';
+import { moveTreeItem } from '../../utils/move-tree-item';
 import { applyTerminalFieldUpdate, describeField, validateJsonStringArray, validateJsonStringRecord } from '../../commands/editTerminalActivityAsync';
 import { getTerminalDescriptionText, toStoredDescription } from '../../utils/terminal-description';
 import { toggleMask } from '../../commands/toggleEnvironmentVariableMaskAsync';
@@ -1432,4 +1437,73 @@ suite('Terminal Organizer Extension Test Suite', () => {
             }
         });
     }).timeout(30000);
+
+    test('Compose import: one terminal per service, -f only for non-default file names', () => {
+        const yaml = 'x-base: &base\n  image: a\nservices:\n  db:\n    <<: *base\n  web-1: {}\n  "bad; rm": {}\n';
+        assert.deepStrictEqual(buildComposeCommands(yaml, 'compose.yaml'), { db: ['docker compose up db'], 'web-1': ['docker compose up web-1'] });
+        assert.deepStrictEqual(buildComposeCommands(yaml, 'docker-compose.dev.yml').db, ['docker compose -f docker-compose.dev.yml up db']);
+        assert.deepStrictEqual(buildComposeCommands('', 'compose.yaml'), {});
+    });
+
+    test('Taskfile import skips internal and wildcard tasks', () => {
+        const yaml = 'version: "3"\ntasks:\n  build: go build\n  docs:serve:\n    cmds: [x]\n  setup:\n    internal: true\n  "start:*":\n    cmds: [y]\n  empty:\n';
+        assert.deepStrictEqual(buildTaskfileCommands(yaml), { build: ['task build'], 'docs:serve': ['task docs:serve'], empty: ['task empty'] });
+    });
+
+    test('justfile import skips settings, private recipes and ones that need arguments', () => {
+        const justfile = [
+            'set shell := ["bash", "-c"]', 'version := "1:2"', 'alias b := build', "text := '''", 'not-a-recipe:', "'''", '# note: comment',
+            'build: clean', '    echo "x: y"', '@quiet:', 'serve port="80:81" *args:', 'spaced a = "1" b=(version + "x"): build', 'deploy target:', 'many +files:',
+            '_helper:', '[private]', 'hidden:', '[group: "ci"]', 'test:', 'clean:'
+        ].join('\r\n');
+        assert.deepStrictEqual(Object.keys(buildJustCommands(justfile)), ['build', 'quiet', 'serve', 'spaced', 'test', 'clean']);
+        assert.deepStrictEqual(buildJustCommands('build:'), { build: ['just build'] });
+    });
+
+    test('moveTreeItem reorders and moves sessions, groups and terminals', () => {
+        const t = (name: string) => ({ name });
+        const sessions = { one: [t('a'), [t('b'), t('c')], t('d')], two: [t('e'), [t('f'), t('g'), t('h')]], three: [] };
+        const show = (value?: Record<string, any[]>) =>
+            value && Object.entries(value).map(([name, items]) => `${name}:${items.map((i) => (Array.isArray(i) ? `[${i.map((x) => x.name)}]` : i.name))}`).join(' ');
+        const terminal = (sessionId: string, terminalArrayIndex: number, label: string) => ({ kind: 'terminal' as const, sessionId, terminalArrayIndex, label });
+        const group = (sessionId: string, terminalArrayIndex: number, label: string) => ({ kind: 'group' as const, sessionId, terminalArrayIndex, label });
+        const session = (sessionId: string) => ({ kind: 'session' as const, sessionId, label: sessionId });
+        const before = JSON.stringify(sessions);
+        const move = (source: any, target: any) => show(moveTreeItem(sessions, source, target));
+        const a = terminal('one', 0, 'a');
+        const d = terminal('one', 2, 'd');
+        const bc = group('one', 1, '[b, c]');
+        const fgh = group('two', 1, '[f, g, h]');
+        assert.strictEqual(move(session('three'), session('one')), 'three: one:a,[b,c],d two:e,[f,g,h]');
+        assert.strictEqual(move(session('one'), session('two')), 'two:e,[f,g,h] one:a,[b,c],d three:');
+        assert.strictEqual(move(a, d), 'one:[b,c],d,a two:e,[f,g,h] three:', 'down: after the target');
+        assert.strictEqual(move(d, a), 'one:d,a,[b,c] two:e,[f,g,h] three:', 'up: before the target');
+        assert.strictEqual(move(a, bc), 'one:[b,c,a],d two:e,[f,g,h] three:');
+        assert.strictEqual(move(a, terminal('two', 1, 'g')), 'one:[b,c],d two:e,[f,a,g,h] three:');
+        assert.strictEqual(move(terminal('one', 1, 'b'), session('one')), 'one:a,c,d,b two:e,[f,g,h] three:', 'the rest of a pair is a regular terminal');
+        assert.strictEqual(move(terminal('two', 1, 'f'), terminal('two', 1, 'h')), 'one:a,[b,c],d two:e,[g,h,f] three:');
+        assert.strictEqual(move(bc, terminal('two', 1, 'g')), 'one:a,d two:e,[b,c],[f,g,h] three:');
+        assert.strictEqual(move(fgh, session('three')), 'one:a,[b,c],d two:e three:[f,g,h]');
+        assert.strictEqual(move(bc, terminal('one', 1, 'c')), undefined, 'a group onto its own terminal');
+        assert.strictEqual(move(d, session('one')), undefined, 'already there');
+        assert.strictEqual(move(terminal('one', 0, 'renamed'), d), undefined, 'the file changed in the meantime');
+        assert.strictEqual(JSON.stringify(sessions), before, 'the input is not changed');
+    });
+
+    test('Dropping a tree item saves the new order, and refuses another project', async () => {
+        await withSessionsFile({ sessions: { dev: [{ name: 'a', env: { X: '1' } }, { name: 'b' }], other: [] } }, async (configuration, file) => {
+            const controller = new TreeDragAndDropController();
+            const drop = async (source: any, target: any) => {
+                const transfer = new vscode.DataTransfer();
+                controller.handleDrag([source], transfer);
+                await controller.handleDrop(target, transfer);
+                return JSON.parse(fs.readFileSync(file, 'utf8')).sessions;
+            };
+            const a = { contextValue: 'terminal-context', scopeId: configuration.id, sessionId: 'dev', terminalArrayIndex: 0, label: 'a' };
+            const other = { contextValue: 'session-context', scopeId: configuration.id, sessionId: 'other', label: 'other' };
+            assert.strictEqual((await drop(a, { ...other, scopeId: 'elsewhere' })).other.length, 0);
+            assert.strictEqual((await drop(a, { contextValue: 'variables-group-context', scopeId: configuration.id })).other.length, 0);
+            assert.deepStrictEqual(await drop(a, other), { dev: [{ name: 'b' }], other: [{ name: 'a', env: { X: '1' } }] });
+        });
+    });
 });

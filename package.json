@@ -3,7 +3,7 @@
     "displayName": "Terminal Organizer VSCode",
     "description": "Elevate your terminal experience! Effortlessly configuration, seamlessly restore your last session, and manage sessions with ease. Personalize your workspace with colorful themes and boost productivity by importing commands swiftly.",
     "icon": "assets/logo.png",
-    "version": "1.0.30",
+    "version": "1.0.31",
     "main": "./dist/extension.js",
     "browser": "./dist/web/extension.js",
     "preview": false,
@@ -302,6 +302,18 @@
                 "title": "From VS Code tasks (e.g. .vscode/tasks.json)"
             },
             {
+                "command": "terminal-organizer-vscode.import-from-compose",
+                "title": "From Docker Compose (e.g. compose.yaml, docker-compose.yml)"
+            },
+            {
+                "command": "terminal-organizer-vscode.import-from-just",
+                "title": "From just (e.g. justfile)"
+            },
+            {
+                "command": "terminal-organizer-vscode.import-from-taskfile",
+                "title": "From Taskfile (e.g. Taskfile.yml)"
+            },
+            {
                 "command": "terminal-organizer-vscode.run-terminal-by-name",
                 "category": "Terminal Organizer",
                 "title": "Run Terminal by Name"
@@ -468,6 +480,18 @@
                 {
                     "command": "terminal-organizer-vscode.import-from-tasks",
                     "group": "source@9"
+                },
+                {
+                    "command": "terminal-organizer-vscode.import-from-compose",
+                    "group": "source@10"
+                },
+                {
+                    "command": "terminal-organizer-vscode.import-from-just",
+                    "group": "source@11"
+                },
+                {
+                    "command": "terminal-organizer-vscode.import-from-taskfile",
+                    "group": "source@12"
                 }
             ],
             "editor/context": [
@@ -991,7 +1015,7 @@
     },
     "scripts": {
         "vscode:prepublish": "npm run vscode-desktop:publish && npm run vscode-web:publish",
-        "vscode-desktop:publish": "npm run build -- --minify",
+        "vscode-desktop:publish": "npm run build -- --production",
         "vscode-web:publish": "npm run build:webext -- --production",
         "lint": "eslint src",
         "cs": "changeset",
@@ -1046,7 +1070,8 @@
         "@vscode-utility/terminal-browserify": "^1.0.5",
         "glob": "^13.0.6",
         "jsonc-parser": "^3.3.1",
-        "xml2js": "^0.6.2"
+        "xml2js": "^0.6.2",
+        "yaml": "^2.9.1"
     },
     "author": {
         "name": "Zbigniew Powrozźnik"

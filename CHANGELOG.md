@@ -1,3 +1,9 @@
+## 1.0.31
+
+- **Drag and drop in the Activity Bar:** reorder sessions, split-terminal groups and terminals, move terminals and groups to another session, and move terminals into or out of a group.
+- **New import sources:** Docker Compose files (one terminal per service), `justfile` and `Taskfile.yml`.
+- The desktop version is now minified, so the extension is smaller.
+
 ## 1.0.30
 
 - **Startup order:** a terminal's new `waitFor` option holds back its commands until a port accepts connections (`port:5432`, `port:host:5432`) or another terminal of the session has finished successfully (`terminal:install`). The terminal itself opens right away. If a command it waits for fails, or it waits longer than 2 minutes, a notification offers **Start Now**.

@@ -34,6 +34,9 @@ export var extCommands = {
   importFromGruntActivity: "terminal-organizer-vscode.import-from-grunt",
   importFromGulpActivity: "terminal-organizer-vscode.import-from-gulp",
   importFromTasksActivity: "terminal-organizer-vscode.import-from-tasks",
+  importFromComposeActivity: "terminal-organizer-vscode.import-from-compose",
+  importFromJustActivity: "terminal-organizer-vscode.import-from-just",
+  importFromTaskfileActivity: "terminal-organizer-vscode.import-from-taskfile",
   sendToNewTerminalActivity: "terminal-organizer-vscode.send-to-new-terminal-activity",
   sendToCurrentTerminalActivity: "terminal-organizer-vscode.send-to-current-terminal-activity",
   copyCommandActivity: "terminal-organizer-vscode.copy-command-activity",
@@ -143,6 +146,8 @@ export var constants = {
   // Reordering
   moveSessionFailed: "Failed to move the session.",
   moveTerminalFailed: "Failed to move the terminal.",
+  dropOtherProject: "Sessions and terminals can only be moved within their own project.",
+  dropFailed: "Failed to move the item.",
   moveTerminalGroupFailed: "Failed to move the terminal group.",
   // Edit terminal
   editTerminalFieldTitle: 'Edit "{name}"',

@@ -2,6 +2,9 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { glob } from 'glob';
 import { extractAntCommands } from './modules/antParse';
+import { extractComposeCommands } from './modules/composeParse';
+import { extractJustCommands } from './modules/justParse';
+import { extractTaskfileCommands } from './modules/taskfileParse';
 import { extractGradleCommands } from './modules/gradleParse';
 import { extractGruntCommands } from './modules/gruntParse';
 import { extractGulpCommands } from './modules/gulpParse';
@@ -36,6 +39,12 @@ var getGlobFiles = (fileType) => {
       ];
     case "tasks":
       return ["**/.vscode/tasks.json"];
+    case "compose":
+      return ["**/{compose,docker-compose}{,.*}.{yml,yaml}"];
+    case "just":
+      return ["**/{[Jj]ustfile,JUSTFILE,.justfile}"];
+    case "taskfile":
+      return ["**/[Tt]askfile{,.dist}.{yml,yaml}"];
     default:
       return undefined;
   }
@@ -60,6 +69,12 @@ var getCommands = async (fileType, filePath) => {
       return extractGulpCommands(filePath);
     case "tasks":
       return extractTasksCommands(filePath);
+    case "compose":
+      return extractComposeCommands(filePath);
+    case "just":
+      return extractJustCommands(filePath);
+    case "taskfile":
+      return extractTaskfileCommands(filePath);
     default:
       return undefined;
   }
@@ -74,7 +89,8 @@ var getFilePaths = async (workspaceFolders, globFiles) => {
         cwd: wsFolder.uri.fsPath,
         nodir: true,
         absolute: true,
-        ignore: "**/node_modules/**"
+        // Compose override files don't work on their own.
+        ignore: ["**/node_modules/**", "**/{compose,docker-compose}.override.{yml,yaml}"]
       });
       filePaths.push(...files);
     }

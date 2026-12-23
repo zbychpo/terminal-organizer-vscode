@@ -56,7 +56,7 @@ It's aimed at developers who frequently work in the terminal inside VS Code and 
 * 🔄 **Automatically restore sessions** whenever VS Code starts.
 * 🤝 **Keep your other terminals open**, such as a running coding agent, when a session is activated or VS Code restarts.
 * 🗂️ **Organize terminals into named sessions** for different projects or environments.
-* 📥 **Import commands** from `package.json`, `composer.json`, `Makefile`, `Pipfile`, Gradle, Ant, Grunt, Gulp, and more.
+* 📥 **Import commands** from `package.json`, `composer.json`, `Makefile`, `Pipfile`, Docker Compose, `justfile`, `Taskfile.yml`, Gradle, Ant, Grunt, Gulp, and more.
 * 🎨 **Customize terminal colors and icons** or let Terminal Organizer generate them automatically.
 * ⌨️ **Run terminals directly from keyboard shortcuts** using built-in keybinding support.
 * 🧩 **Works with both Visual Studio Marketplace and Open VSX.**
@@ -124,11 +124,29 @@ Manage all your terminal sessions from a dedicated Activity Bar view. Create, ed
 
 ![Terminal Organizer Activity Bar](img/terminal-organizer-vscode-activity.gif)
 
+### Drag and drop ✨
+
+Drag sessions, split-terminal groups and terminals in the Activity Bar to reorder them:
+
+| Drag | Onto | Result |
+|---|---|---|
+| Session | Another session | Takes its place in the list. |
+| Terminal or group | A terminal | Takes its place, also in another session. A terminal dropped on one inside a group joins that group. |
+| Terminal | A group | Joins the group, at the end. |
+| Group | A group | Takes its place. |
+| Terminal or group | A session | Moves to the end of the session. This also takes a terminal out of its group. |
+
+A group left with a single terminal becomes a regular terminal. Items can't be moved to another project.
+
 ### Import sessions from project files ✨
 
-Skip the manual setup by importing commands directly from common project files such as `package.json`, `composer.json`, `Makefile`, `Pipfile`, Gradle, Ant, Grunt, Gulp, and VS Code's own `.vscode/tasks.json`. Re-importing into the same session updates any terminal whose name already matches instead of duplicating it.
+Skip the manual setup by importing commands directly from common project files such as `package.json`, `composer.json`, `Makefile`, `Pipfile`, Docker Compose files, `justfile`, `Taskfile.yml`, Gradle, Ant, Grunt, Gulp, and VS Code's own `.vscode/tasks.json`. Re-importing into the same session updates any terminal whose name already matches instead of duplicating it.
 
 ![Terminal Organizer Import](img/terminal-organizer-vscode-import.gif)
+
+- **Docker Compose:** one terminal per service, e.g. `docker compose up db`. A file with a non-default name is passed with `-f`.
+- **justfile:** recipes that need arguments and private ones are skipped.
+- **Taskfile.yml:** internal and wildcard tasks are skipped.
 
 ### Generate configuration
 
