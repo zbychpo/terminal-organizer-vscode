@@ -1,3 +1,22 @@
+## 1.0.28
+
+Added `existingTerminalAction`: with `keepExistingTerminals: true`, it decides what happens to open terminals that match the activated session's ones, e.g. those VS Code restored after a restart ([#2](https://github.com/zbychpo/terminal-organizer-vscode/issues/2)).
+
+- `duplicate` (default) creates new terminals next to them, as before. `recreate` closes only the matching terminals and creates them again. `reuse` leaves them as they are and creates only the missing ones.
+- Other terminals, such as a coding agent running in the editor area, are never touched.
+- A terminal launched in the current window matches only the project, session and terminal it was launched from. Any other terminal matches by name.
+- On startup, `recreate` and `reuse` first wait for VS Code to finish restoring terminals (usually half a second, at most 3 seconds).
+- The launch log marks reused terminals as *already open - reused, not started*.
+- It can be set in `sessions.json`, in the settings, or from **Global Configs** in the Activity Bar, and is inherited with `multiRootMode: "inherit"`.
+
+Known limitation: after a restart, VS Code restores a terminal from the editor area under its process name (e.g. `powershell`). A configured terminal you moved there isn't recognized, so a new one is created next to it.
+
+Fixed:
+
+- Saving the open terminals over an existing session erased the commands and other options (`env`, `description`, ...) of its terminals. Terminals that are already in the session now keep their definition, and a confirmation lists the ones that would be removed because they aren't open.
+- **Send to current Terminal** and **Copy** used the text shown in the Activity Bar: `${variable:NAME}` and other placeholders weren't resolved, and nothing was sent or copied with `hideCommandsInExplorerDescriptions` on. They now use the same resolved commands as a launched terminal.
+- With a single session, activating it from the command palette failed if `active` named another one.
+
 ## 1.0.27
 
 Added **nested projects**: a subfolder of a workspace folder with its own sessions file (e.g. `ocr/.vscode/sessions.json` next to the root `.vscode/sessions.json`) is now shown as a separate project, with its own sessions, variables and environments. Before, only the root of each workspace folder was searched, so such a file was ignored.

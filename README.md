@@ -54,6 +54,7 @@ It's aimed at developers who frequently work in the terminal inside VS Code and 
 
 * 🚀 **Launch repeatable terminal workflows** with a single command.
 * 🔄 **Automatically restore sessions** whenever VS Code starts.
+* 🤝 **Keep your other terminals open**, such as a running coding agent, when a session is activated or VS Code restarts.
 * 🗂️ **Organize terminals into named sessions** for different projects or environments.
 * 📥 **Import commands** from `package.json`, `composer.json`, `Makefile`, `Pipfile`, Gradle, Ant, Grunt, Gulp, and more.
 * 🎨 **Customize terminal colors and icons** or let Terminal Organizer generate them automatically.
@@ -67,6 +68,7 @@ It's aimed at developers who frequently work in the terminal inside VS Code and 
 
 * **Named terminal sessions** – Organize terminals into reusable sessions for different workflows.
 * **Automatic startup activation** – Restore your preferred session automatically when VS Code starts.
+* **Existing terminals** – Keep open terminals, and choose whether matching ones are duplicated, recreated or reused.
 * **Session picker** – Quickly switch between saved sessions from the Command Palette.
 * **Session cleanup** – Remove sessions you no longer need with a single command.
 
@@ -138,6 +140,8 @@ Automatically restore your preferred terminal session whenever you open the work
 
 ![Activate on startup](img/active-on-startup.gif)
 
+By default this closes the terminals VS Code has just restored. To keep them, see [Keeping existing terminals](#keeping-existing-terminals-).
+
 ### Distinct random colors and icons
 
 Keep terminals easy to distinguish with automatically generated colors and icons. Every terminal gets its own visual identity without any manual configuration.
@@ -170,7 +174,7 @@ Open your Terminal Organizer configuration with a single command whenever you ne
 
 ![Quick open configuration](img/open-configuration.gif)
 
-Each setting under the Activity Bar's **Global Configs** group also has an inline **edit** (pencil) button, so you don't have to open `sessions.json`/`settings.json` by hand: it picks the right control for the setting - Yes/No for on/off settings, a theme picker for `theme`, a session picker for `active`, and a multi-select list (Global Configs, Variables, Environments, session names, split-terminal group names, environment names) for `openNodeOnStart`.
+Each setting under the Activity Bar's **Global Configs** group also has an inline **edit** (pencil) button, so you don't have to open `sessions.json`/`settings.json` by hand: it picks the right control for the setting - Yes/No for on/off settings, a theme picker for `theme`, a session picker for `active`, a list with explanations for `existingTerminalAction`, and a multi-select list (Global Configs, Variables, Environments, session names, split-terminal group names, environment names) for `openNodeOnStart`.
 
 ### More Actions (...) on sessions and terminals ✨
 
@@ -192,6 +196,10 @@ Terminal Organizer stores sessions in a configuration object. Each session conta
 
     // Keep existing terminals open when a session is executed.
     keepExistingTerminals: boolean,
+
+    // With keepExistingTerminals: what to do with open terminals that match the session's
+    // ones - "duplicate" (default), "recreate" or "reuse" (see Keeping existing terminals).
+    existingTerminalAction: string,
 
     // Skip running the clear command during initialization.
     noClear: boolean,
@@ -279,6 +287,32 @@ Terminal Organizer stores sessions in a configuration object. Each session conta
     }
 }
 ```
+
+### Keeping existing terminals ✨
+
+By default, activating a session closes every open terminal first. With `keepExistingTerminals: true` nothing is closed, and `existingTerminalAction` decides what happens to open terminals that match the session's ones, for example those VS Code restored after a restart:
+
+| Value | Behavior |
+|---|---|
+| `duplicate` (default) | New terminals are created next to the open ones. |
+| `recreate` | Only the matching terminals are closed and created again, in their configured state. |
+| `reuse` | The matching terminals are left as they are, and only the missing ones are created. Their commands aren't run again. |
+
+```json
+{
+    "activateOnStartup": true,
+    "keepExistingTerminals": true,
+    "existingTerminalAction": "recreate"
+}
+```
+
+- Terminals that don't match, such as a coding agent running in the editor area, are never touched.
+- A terminal launched in the current window matches only the project, session and terminal it was launched from. Any other terminal (restored by VS Code, or opened by hand) matches **by name**, so give your configured terminals distinctive names. A configured terminal without a `name` never matches.
+- VS Code restores a terminal from the **editor area** under its process name (e.g. `powershell`) after a restart. A configured terminal you moved there is therefore not recognized, and a new one is created next to it.
+- `recreate` stops whatever is running in the matching terminals, and creates them in their usual place even if you had moved them.
+- With `reuse`, a split-terminal group that is only partly open gets its missing terminals split off an open one.
+- On startup, `recreate` and `reuse` first wait for VS Code to finish restoring terminals (usually half a second, at most 3 seconds).
+- **Send to new Terminal** and **Run Terminal by Name** always create a new terminal.
 
 ### Terminal options
 
@@ -606,9 +640,9 @@ my-app/
 | Value | Behavior |
 |---|---|
 | `separate` (default) | Every folder uses only its own sessions file. |
-| `inherit` | Every folder inherits `variable` and `environments` from the workspace-level file (key by key, the folder wins), plus `theme`, `keepExistingTerminals`, `noClear`, `joinOperator` and `activeEnvironment` when it leaves them unset. A folder without its own file falls back to the workspace-level one. Sessions are never merged. Inherited variables and environments are shown read-only in the folder's tree, marked "from &lt;workspace&gt;". |
+| `inherit` | Every folder inherits `variable` and `environments` from the workspace-level file (key by key, the folder wins), plus `theme`, `keepExistingTerminals`, `existingTerminalAction`, `noClear`, `joinOperator` and `activeEnvironment` when it leaves them unset. A folder without its own file falls back to the workspace-level one. Sessions are never merged. Inherited variables and environments are shown read-only in the folder's tree, marked "from &lt;workspace&gt;". |
 
-The session-related settings (`active`, `activateOnStartup`, `keepExistingTerminals`, `noClear`, `joinOperator`, `openNodeOnStart`, `theme`) are resource-scoped, so a folder's `.vscode/settings.json` can override the workspace's.
+The session-related settings (`active`, `activateOnStartup`, `keepExistingTerminals`, `existingTerminalAction`, `noClear`, `joinOperator`, `openNodeOnStart`, `theme`) are resource-scoped, so a folder's `.vscode/settings.json` can override the workspace's.
 
 ### Nested projects ✨
 
@@ -662,7 +696,7 @@ Turn on `"terminal-organizer-vscode.logLaunches": true`. Every session or termin
 ```text
 Launching session "dev" in project "backend"
   sessions file:   C:\repo\backend\.vscode\sessions.json
-  options:         theme=tribe (project .vscode/sessions.json), keepExistingTerminals=false (settings.json), noClear= (default), joinOperator=&& (workspace-level sessions.json (repo))
+  options:         theme=tribe (project .vscode/sessions.json), keepExistingTerminals=true (settings.json), existingTerminalAction=reuse (project .vscode/sessions.json), noClear= (default), joinOperator=&& (workspace-level sessions.json (repo))
   environment:     "dev" (activeEnvironment from project .vscode/sessions.json) → inherits: base
   ▸ terminal "api"
       cwd:         ${variable:apiRoot}/src → C:\repo\backend\src
@@ -673,6 +707,7 @@ Launching session "dev" in project "backend"
       env:
         TOKEN = ••••••••   ← environment "base" (via dev)
         PORT = 3000   ← terminal's own env
+  ▸ terminal "worker" (already open - reused, not started)
 ```
 
 Unresolved placeholders (such as a misspelled `${variable:...}`) and a `cwd` that doesn't exist are reported as warnings. Masked environment values, and any variable that feeds one, stay masked.

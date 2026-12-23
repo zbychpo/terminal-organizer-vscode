@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { Configuration } from '../configuration/configuration';
 import { constants } from '../utils/constants';
+import { existingTerminalActions } from '../utils/existing-terminals';
 import { showErrorMessageWithDetail, getSessionQuickPickItems } from '../utils/utils';
 
 const themeOptions = ["default", "inkwell", "chaos", "tribe", "iconic", "neon", "solarized", "dice"];
@@ -75,6 +76,15 @@ export var editConfigAsync = async (configTreeItem) => {
         return;
       }
       newValue = picked;
+    } else if (label === "existingTerminalAction") {
+      const picked = await vscode.window.showQuickPick(
+        existingTerminalActions.map((action) => ({ label: action, detail: constants.existingTerminalActionDescriptions[action] })),
+        { title, placeHolder: constants.editConfigExistingTerminalActionPlaceHolder, ignoreFocusOut: true }
+      );
+      if (!picked) {
+        return;
+      }
+      newValue = picked.label;
     } else if (label === "active") {
       const picked = await vscode.window.showQuickPick(getSessionQuickPickItems(config.sessions), {
         title,

@@ -15,7 +15,7 @@ import { resolveVscodeVariablesDeep } from './vscode-variable-resolver';
 var channel: vscode.LogOutputChannel | undefined;
 var VARIABLE_TOKEN = /\$\{variable:([^}]+)\}/g;
 var ANY_TOKEN = /\$\{[^}]+\}/g;
-var LOGGED_OPTIONS = ["theme", "keepExistingTerminals", "noClear", "joinOperator", "activeEnvironment"];
+var LOGGED_OPTIONS = ["theme", "keepExistingTerminals", "existingTerminalAction", "noClear", "joinOperator", "activeEnvironment"];
 
 export var getLogChannel = () => {
   if (!channel) {
@@ -78,6 +78,9 @@ export type LaunchLogParams = {
   // Indexes (into resolvedTerminals) whose cwd didn't exist and was replaced
   // by fallbackCwd.
   cwdFallbacks?: Set<number>;
+  // Items of resolvedTerminals that are already open and won't be started
+  // (existingTerminalAction: "reuse").
+  reusedTerminals?: Set<any>;
   fallbackCwd?: string;
 };
 
@@ -86,7 +89,7 @@ export var logLaunch = async (params: LaunchLogParams) => {
     return;
   }
   try {
-    const { configuration, title, effectiveConfig, sessionEnvironmentNames = [], rawTerminals, resolvedTerminals, cwdFallbacks = new Set<number>(), fallbackCwd } = params;
+    const { configuration, title, effectiveConfig, sessionEnvironmentNames = [], rawTerminals, resolvedTerminals, cwdFallbacks = new Set<number>(), reusedTerminals = new Set<any>(), fallbackCwd } = params;
     const log = getLogChannel();
     const rawOwn = await configuration.getSessionConfiguration();
     const ownLoaded = await configuration.load();
@@ -167,6 +170,10 @@ export var logLaunch = async (params: LaunchLogParams) => {
 
     rawTerminals.forEach((rawTerminal, index) => {
       const resolved = resolvedTerminals[index] || {};
+      if (reusedTerminals.has(resolvedTerminals[index])) {
+        log.appendLine(`  ▸ terminal "${rawTerminal?.name ?? resolved.name}" (already open - reused, not started)`);
+        return;
+      }
       log.appendLine(`  ▸ terminal "${rawTerminal?.name ?? resolved.name ?? "(empty)"}"${rawTerminal?.disabled ? " (disabled - not started)" : ""}`);
       const terminalEnvironmentNames = getTerminalEnvironmentNames(environments, rawTerminal, sessionEnvironmentNames, activeEnvironment);
       const terminalEnvironmentVariables = resolveEnvironmentListVariables(environments, terminalEnvironmentNames);

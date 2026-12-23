@@ -10,6 +10,7 @@ import { applyEnvironmentsToTerminals, getSessionEnvironmentNames } from '../uti
 import { applyGlobalJoinOperator } from '../utils/join-operator-merge';
 import { resolveRelativeCwdDeep } from '../utils/scope-merge';
 import { logLaunch } from '../utils/launch-log';
+import { launchTerminals, prepareExistingTerminals } from '../utils/existing-terminals';
 
 // target: the folder Uri when run from the Explorer's context menu (also used
 // as the fallback cwd), a scope tree item, or undefined.
@@ -33,7 +34,8 @@ export var activeAsync = async (target?) => {
     }
     const sessionsWithDescription = getSessionQuickPickItems(sessions);
     const size = sessionsWithDescription?.length || 0;
-    let selectedSessionKey = active;
+    // The only session is used even when "active" names another one.
+    let selectedSessionKey = size === 1 ? sessionsWithDescription[0].label : active;
     if (size > 1) {
       const quickPickItem = await vscode.window.showQuickPick(sessionsWithDescription, {
         title: constants.selectSessionActiveTitle,
@@ -83,7 +85,7 @@ export var activeAsync = async (target?) => {
       vscode.window.showWarningMessage(constants.notExistAnySpitTerminalAfterFilter.replace("{session}", selectedSessionKey));
       return;
     }
-    const { createTerminal, focusTerminal, getCwdPath } = terminalBrowserify.TerminalApi.instance();
+    const { focusTerminal, getCwdPath } = terminalBrowserify.TerminalApi.instance();
     vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Window,
@@ -95,8 +97,9 @@ export var activeAsync = async (target?) => {
           progress.report({ message: "Killing previous terminals..." });
           await killAllTerminal();
         }
-        progress.report({ message: "Validating the configuration file..." });
         const flatActivatedSession = activatedSession.flat();
+        const reused = await prepareExistingTerminals(config, flatActivatedSession, configuration.id, selectedSessionKey);
+        progress.report({ message: "Validating the configuration file..." });
         const cwdFallbacks = new Set<number>();
         for (let i = 0; i < flatActivatedSession.length; i++) {
           const sessionItem = flatActivatedSession[i];
@@ -121,31 +124,18 @@ export var activeAsync = async (target?) => {
           sessionEnvironmentNames,
           rawTerminals: enabledItems.flat(),
           resolvedTerminals: flatActivatedSession,
+          reusedTerminals: new Set(reused.keys()),
           cwdFallbacks,
           fallbackCwd: workspacePath
         });
-        const themeService = new terminalBrowserify.ThemeService(theme);
-        activatedSession.forEach((sessionItem) => {
-          if (Array.isArray(sessionItem)) {
-            progress.report({
-              message: `Initializing the terminal session for "${sessionItem[0].name}"...`
-            });
-            const parentTerminal = createTerminal(
-              themeService,
-              sessionItem[0],
-              { kind: "parent" },
-              noClear
-            );
-            for (let i = sessionItem.length - 1; i >= 1; i--) {
-              progress.report({
-                message: `Initializing the terminal session for "${sessionItem[i].name}"...`
-              });
-              createTerminal(themeService, sessionItem[i], { kind: "children", parentTerminal }, noClear);
-            }
-          } else {
-            progress.report({ message: `Initializing the terminal session for "${sessionItem.name}"...` });
-            createTerminal(themeService, sessionItem, { kind: "standalone" }, noClear);
-          }
+        launchTerminals({
+          session: activatedSession,
+          scopeId: configuration.id,
+          sessionId: selectedSessionKey,
+          theme,
+          noClear,
+          reused,
+          onCreate: (item) => progress.report({ message: `Initializing the terminal session for "${item.name}"...` })
         });
         focusTerminal(flatActivatedSession);
         updateStatusBar(selectedSessionKey, configuration.isMultiScope ? configuration.label : undefined);

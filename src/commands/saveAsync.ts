@@ -2,6 +2,8 @@ import * as terminalBrowserify from '@vscode-utility/terminal-browserify';
 import * as vscode from 'vscode';
 import { Configuration } from '../configuration/configuration';
 import { constants } from '../utils/constants';
+import { substituteVariablesDeep } from '../utils/variable-substitution';
+import { resolveVscodeVariablesDeep } from '../utils/vscode-variable-resolver';
 import { showErrorMessageWithDetail, showTextDocument, getSessionQuickPickItems } from '../utils/utils';
 
 var chooseSessionName2 = async (config) => {
@@ -45,6 +47,20 @@ var chooseSessionName2 = async (config) => {
   }
   return sessionName;
 };
+// VS Code only tells an open terminal's name, color, icon and cwd - never its
+// commands. So a terminal the overwritten session already has (same name) keeps
+// its whole definition; the open terminals only decide which ones are in the
+// session, their order and their split groups. "removed" are the session's
+// terminals that aren't open.
+export var mergeSavedSession = (openSession: any[], existingSession: any[] = [], getName = (terminal) => terminal?.name) => {
+  const remaining = existingSession.flat();
+  const merge = (terminal) => {
+    const index = remaining.findIndex((existing) => existing?.name && getName(existing) === terminal.name);
+    return index < 0 ? terminal : remaining.splice(index, 1)[0];
+  };
+  const session = openSession.map((item) => (Array.isArray(item) ? item.map(merge) : merge(item)));
+  return { session, removed: remaining };
+};
 export var saveAsync = async (target?) => {
   try {
     const configuration = await Configuration.resolve(target);
@@ -65,7 +81,28 @@ export var saveAsync = async (target?) => {
     if (!sessionName) {
       return;
     }
-    const session = terminalBrowserify.TerminalApi.instance().getCurrentTerminals();
+    const existingSession = config.sessions?.[sessionName] || [];
+    const { variable } = await configuration.loadEffective();
+    const { folderPath } = configuration;
+    const { session, removed } = mergeSavedSession(
+      terminalBrowserify.TerminalApi.instance().getCurrentTerminals(),
+      existingSession,
+      ({ name }) => substituteVariablesDeep(resolveVscodeVariablesDeep(name, folderPath), resolveVscodeVariablesDeep(variable, folderPath))
+    );
+    if (existingSession.length > 0) {
+      const detail = [constants.overwriteSessionDetail];
+      if (removed.length > 0) {
+        detail.push(constants.overwriteSessionRemoved.replace("{terminals}", () => removed.map((t) => t?.name || "(empty)").join(", ")));
+      }
+      const selection = await vscode.window.showWarningMessage(
+        constants.overwriteSessionTitle.replace("{session}", () => sessionName),
+        { modal: true, detail: detail.join("\n\n") },
+        constants.overwriteButton
+      );
+      if (selection !== constants.overwriteButton) {
+        return;
+      }
+    }
     if (!config.sessions) {
       config.sessions = {
         default: []

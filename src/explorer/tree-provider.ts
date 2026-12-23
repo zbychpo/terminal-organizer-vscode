@@ -253,6 +253,7 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
         active = "default",
         activateOnStartup = false,
         keepExistingTerminals = false,
+        existingTerminalAction = "duplicate",
         noClear = false,
         joinOperator = "",
         openNodeOnStart = [],
@@ -293,6 +294,16 @@ export class TreeProvider implements vscode.TreeDataProvider<TKTreeItem> {
               value: keepExistingTerminals,
               defaultValue: false,
               description: "Keep existing terminals open when a session is executed."
+            }),
+            configItem({
+              label: "existingTerminalAction",
+              value: existingTerminalAction,
+              defaultValue: "duplicate",
+              description: [
+                "What to do with an open terminal that matches one of the session's terminals.",
+                ...Object.entries(constants.existingTerminalActionDescriptions).map(([action, text]) => `${action}: ${text}`),
+                constants.existingTerminalActionRequiresKeep
+              ].join(os.EOL)
             }),
             configItem({
               label: "noClear",

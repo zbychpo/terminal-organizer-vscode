@@ -17,6 +17,11 @@ import { configurationTemplate } from '../../configuration/template';
 import { Configuration } from '../../configuration/configuration';
 import { TreeProvider } from '../../explorer/tree-provider';
 import { findEnvironmentSource, getLogChannel, logLaunch } from '../../utils/launch-log';
+import { getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals } from '../../utils/existing-terminals';
+import { activeAsync } from '../../commands/activeAsync';
+import { sendToCurrentTerminalActivityAsync } from '../../commands/terminalCommandActivityAsync';
+import { mergeSavedSession } from '../../commands/saveAsync';
+import { getResolvedCommandLine } from '../../utils/terminal-commands';
 import { applyGlobalVariables, mergeScopeConfigurations, resolveRelativeCwdDeep } from '../../utils/scope-merge';
 
 const EXTENSION_ID = 'zbigniewpowroznik.terminal-organizer-vscode';
@@ -1029,5 +1034,155 @@ suite('Terminal Organizer Extension Test Suite', () => {
             fs.rmSync(unrelatedDir, { recursive: true, force: true });
             await Configuration.discover();
         }
+    });
+
+    test('existingTerminalAction only applies with keepExistingTerminals and defaults to "duplicate"', async () => {
+        assert.strictEqual(getExistingTerminalAction({ keepExistingTerminals: true, existingTerminalAction: 'reuse' }), 'reuse');
+        assert.strictEqual(getExistingTerminalAction({ keepExistingTerminals: false, existingTerminalAction: 'reuse' }), 'duplicate');
+        assert.strictEqual(getExistingTerminalAction({ keepExistingTerminals: true }), 'duplicate');
+        assert.strictEqual(getExistingTerminalAction({ keepExistingTerminals: true, existingTerminalAction: 'typo' }), 'duplicate');
+        const values = ['duplicate', 'recreate', 'reuse'];
+        const properties = vscode.extensions.getExtension(EXTENSION_ID)!.packageJSON.contributes.configuration.properties;
+        assert.deepStrictEqual(properties['terminal-organizer-vscode.existingTerminalAction'].enum, values);
+        const doc = await vscode.workspace.openTextDocument(vscode.Uri.parse(LATEST_SCHEMA_URI));
+        const schema = JSON.parse(doc.getText());
+        assert.deepStrictEqual(schema.definitions['terminal-organizer-vscode'].properties.existingTerminalAction.enum, values);
+    });
+
+    test('matchExistingTerminals pairs one to one: by owner first, then by name for terminals without one', () => {
+        const terminal = (name: string, owner?: object, exitStatus?: object) => ({ name, owner, exitStatus }) as any;
+        const match = (items: any[], terminals: any[]) => matchExistingTerminals(items, terminals, 'p1', 's1', (t: any) => t.owner);
+        const server = { name: 'server' };
+        const restored = terminal('server');
+        const own = terminal('renamed', { scopeId: 'p1', sessionId: 's1', name: 'server' });
+        const otherProject = terminal('server', { scopeId: 'p2', sessionId: 's1', name: 'server' });
+        const otherSession = terminal('server', { scopeId: 'p1', sessionId: 's2', name: 'server' });
+
+        assert.strictEqual(match([server], [restored, own]).get(server), own, 'the terminal launched from this item wins, even renamed');
+        assert.strictEqual(match([server], [otherProject, otherSession, restored]).get(server), restored);
+        assert.strictEqual(match([server], [otherProject, otherSession]).size, 0, 'terminals of other projects/sessions never match');
+        assert.strictEqual(match([server], [terminal('server', undefined, { code: 0 })]).size, 0, 'an exited terminal never matches');
+        assert.strictEqual(match([{ commands: [] }], [terminal('')]).size, 0, 'an unnamed item never matches');
+        const twice = match([{ name: 'server' }, { name: 'server' }, { name: 'server' }], [restored, terminal('server')]);
+        assert.strictEqual(twice.size, 2, 'each open terminal is used once');
+    });
+
+    test('existingTerminalAction with real terminals: reuse creates only the missing ones, recreate replaces only the matching ones', async () => {
+        const named = (name: string) => vscode.window.terminals.filter((t) => t.name === name);
+        const waitFor = async (condition: () => boolean, message: string) => {
+            for (let i = 0; i < 100 && !condition(); i++) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+            assert.ok(condition(), message);
+        };
+        const makeSession = (): any[] => [{ name: 'zz-a' }, [{ name: 'zz-b' }, { name: 'zz-c' }]];
+        const activate = async (existingTerminalAction: string) => {
+            const session = makeSession();
+            const reused = await prepareExistingTerminals({ keepExistingTerminals: true, existingTerminalAction }, session.flat(), 'zz-scope', 'zz');
+            const created: string[] = [];
+            launchTerminals({ session, scopeId: 'zz-scope', sessionId: 'zz', theme: 'default', noClear: true, reused, onCreate: (item) => created.push(item.name) });
+            return created.sort();
+        };
+        try {
+            const unrelated = vscode.window.createTerminal({ name: 'zz-agent', location: vscode.TerminalLocation.Editor });
+            const a = vscode.window.createTerminal({ name: 'zz-a' });
+            const c = vscode.window.createTerminal({ name: 'zz-c' });
+            await waitFor(() => [unrelated, a, c].every((t) => vscode.window.terminals.includes(t)), 'terminals are open');
+
+            assert.deepStrictEqual(await activate('reuse'), ['zz-b'], 'only the missing terminal is created');
+            await waitFor(() => named('zz-b').length === 1, 'zz-b is open');
+            assert.strictEqual((named('zz-b')[0].creationOptions as any).location?.parentTerminal, c, 'split off the open terminal of its group');
+            assert.strictEqual(getTerminalOwner(a)?.sessionId, 'zz', 'a reused terminal is claimed');
+            assert.deepStrictEqual(await activate('reuse'), [], 'nothing to create the second time');
+
+            assert.deepStrictEqual(await activate('recreate'), ['zz-a', 'zz-b', 'zz-c']);
+            await waitFor(() => ['zz-a', 'zz-b', 'zz-c'].every((name) => named(name).length === 1), 'one terminal each');
+            assert.ok(!vscode.window.terminals.includes(a) && !vscode.window.terminals.includes(c), 'the matching terminals were closed');
+            assert.ok(vscode.window.terminals.includes(unrelated), 'an unrelated terminal in the editor area is kept');
+
+            assert.strictEqual((await activate('duplicate')).length, 3);
+            await waitFor(() => named('zz-a').length === 2, 'duplicate creates another one');
+        } finally {
+            vscode.window.terminals.filter((t) => t.name.startsWith('zz-')).forEach((t) => t.dispose());
+        }
+    }).timeout(30000);
+
+    // Runs fn with the given sessions.json in the test workspace, then puts the original back.
+    const withSessionsFile = async (content: object, fn: (configuration: Configuration, file: string) => Promise<void>) => {
+        const file = path.join(vscode.workspace.workspaceFolders![0].uri.fsPath, '.vscode', 'sessions.json');
+        const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+        try {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, JSON.stringify(content));
+            await Configuration.initialize();
+            await fn(Configuration.all()[0], file);
+        } finally {
+            if (original === undefined) {
+                fs.rmSync(file, { force: true });
+            } else {
+                fs.writeFileSync(file, original);
+            }
+        }
+    };
+
+    test('mergeSavedSession keeps the definition of terminals the session already has and reports the removed ones', () => {
+        const api = { name: 'api', commands: ['npm start'], env: { PORT: '1' }, description: 'notes' };
+        const web = { name: '${variable:web}', commands: ['npm run web'] };
+        const gone = { name: 'gone', commands: ['x'] };
+        const open = [{ name: 'new', commands: [] }, [{ name: 'web', commands: [] }, { name: 'api', cwd: '/tmp', commands: [] }]];
+        const { session, removed } = mergeSavedSession(open, [api, [web, gone]], (t) => t.name.replace('${variable:web}', 'web'));
+        assert.deepStrictEqual(session, [{ name: 'new', commands: [] }, [web, api]]);
+        assert.deepStrictEqual(removed, [gone]);
+        const twice = mergeSavedSession([{ name: 'api', commands: [] }, { name: 'api', commands: [] }], [api]);
+        assert.deepStrictEqual(twice.session, [api, { name: 'api', commands: [] }], 'a definition is used once');
+    });
+
+    test('getResolvedCommandLine joins and resolves commands like a launched terminal', () => {
+        const config = { variable: { dir: '${workspaceFolder}/app' }, joinOperator: '&&' };
+        const commands = ['cd ${variable:dir}', 'ls'];
+        assert.strictEqual(getResolvedCommandLine({ commands }, config, '/repo'), 'cd /repo/app && ls');
+        assert.strictEqual(getResolvedCommandLine({ commands, joinOperator: ';' }, config, '/repo'), 'cd /repo/app ; ls');
+        assert.strictEqual(getResolvedCommandLine({}, config, '/repo'), '');
+    });
+
+    test('Copy and Send to current Terminal use the resolved commands, not the tree description', async () => {
+        const sessions = { default: [[{ name: 'x', commands: ['no'] }, { name: 'api', commands: ['run ${variable:tool}'] }]] };
+        await withSessionsFile({ variable: { tool: 'T1' }, sessions }, async (configuration) => {
+            const item = { scopeId: configuration.id, sessionId: 'default', terminalArrayIndex: 0, label: 'api', description: undefined };
+            const previousClipboard = await vscode.env.clipboard.readText();
+            const terminal = vscode.window.createTerminal('zz-current');
+            try {
+                await vscode.commands.executeCommand('terminal-organizer-vscode.copy-command-activity', item);
+                assert.strictEqual(await vscode.env.clipboard.readText(), 'run T1');
+
+                terminal.show();
+                for (let i = 0; i < 100 && vscode.window.activeTerminal !== terminal; i++) {
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                }
+                const sent: any[] = [];
+                (terminal as any).sendText = (...args: any[]) => sent.push(args);
+                await sendToCurrentTerminalActivityAsync(item);
+                assert.deepStrictEqual(sent, [['run T1', false]]);
+            } finally {
+                terminal.dispose();
+                await vscode.env.clipboard.writeText(previousClipboard);
+            }
+        });
+    });
+
+    test('activeAsync uses the only session even when "active" names another one', async () => {
+        const content = { active: 'default', keepExistingTerminals: true, noClear: true, sessions: { dev: [{ name: 'zz-only' }] } };
+        await withSessionsFile(content, async (configuration, file) => {
+            try {
+                await activeAsync({ scopeId: configuration.id });
+                const isDone = () => vscode.window.terminals.some((t) => t.name === 'zz-only') && JSON.parse(fs.readFileSync(file, 'utf8') || '{}').active === 'dev';
+                for (let i = 0; i < 100 && !isDone(); i++) {
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                }
+                assert.ok(isDone(), 'the session is launched and saved as active');
+            } finally {
+                vscode.window.terminals.filter((t) => t.name === 'zz-only').forEach((t) => t.dispose());
+            }
+        });
     });
 });

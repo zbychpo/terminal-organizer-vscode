@@ -3,7 +3,7 @@
     "displayName": "Terminal Organizer VSCode",
     "description": "Elevate your terminal experience! Effortlessly configuration, seamlessly restore your last session, and manage sessions with ease. Personalize your workspace with colorful themes and boost productivity by importing commands swiftly.",
     "icon": "assets/logo.png",
-    "version": "1.0.27",
+    "version": "1.0.28",
     "main": "./dist/extension.js",
     "browser": "./dist/web/extension.js",
     "preview": false,
@@ -794,6 +794,22 @@
                     "default": null,
                     "description": "Keep existing terminals open when a session is executed."
                 },
+                "terminal-organizer-vscode.existingTerminalAction": {
+                    "scope": "resource",
+                    "type": "string",
+                    "default": null,
+                    "enum": [
+                        "duplicate",
+                        "recreate",
+                        "reuse"
+                    ],
+                    "enumDescriptions": [
+                        "Create new terminals next to the open ones.",
+                        "Close only the matching terminals and create them again.",
+                        "Leave the matching terminals as they are and create only the missing ones."
+                    ],
+                    "markdownDescription": "What to do with an open terminal that matches one of the session's terminals. Only used when `#terminal-organizer-vscode.keepExistingTerminals#` is on. If not set, it defaults to `duplicate`."
+                },
                 "terminal-organizer-vscode.noClear": {
                     "scope": "resource",
                     "type": "boolean",
@@ -911,7 +927,7 @@
                     ],
                     "enumDescriptions": [
                         "Each workspace folder uses only its own sessions file.",
-                        "Each workspace folder inherits `variable`, `environments` and unset options (`theme`, `keepExistingTerminals`, `noClear`, `joinOperator`, `activeEnvironment`) from the workspace-level sessions file next to the `.code-workspace` file; a folder without its own sessions file falls back to the workspace-level one. Sessions are never merged."
+                        "Each workspace folder inherits `variable`, `environments` and unset options (`theme`, `keepExistingTerminals`, `existingTerminalAction`, `noClear`, `joinOperator`, `activeEnvironment`) from the workspace-level sessions file next to the `.code-workspace` file; a folder without its own sessions file falls back to the workspace-level one. Sessions are never merged."
                     ],
                     "markdownDescription": "How the sessions files of a multi-root workspace relate to each other."
                 }
@@ -927,6 +943,8 @@
         "compile-tests": "tsc -p ./tsconfig.test.json",
         "pretest": "npm run compile-tests && npm run build",
         "test": "node ./out/__test__/runTest.js",
+        "pretest:restart": "npm run compile-tests && npm run build",
+        "test:restart": "node ./out/__test__/restart/runRestartTest.js",
         "clean": "rm -rf dist out node_modules web/build web/node_modules *.vsix",
         "build": "node esbuild.js",
         "build:webext": "node esbuild.js --web",

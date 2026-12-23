@@ -10,8 +10,10 @@ import { applyEnvironmentsToTerminals, getSessionEnvironmentNames } from '../uti
 import { applyGlobalJoinOperator } from '../utils/join-operator-merge';
 import { resolveRelativeCwdDeep } from '../utils/scope-merge';
 import { logLaunch } from '../utils/launch-log';
+import { getExistingTerminalAction, launchTerminals, prepareExistingTerminals, waitForRestoredTerminals } from '../utils/existing-terminals';
 
-export var activeBySessionAsync = async (configuration: Configuration, activeSession, isSaveActiveSession = false, forceKeepExistingTerminals = false) => {
+// isStartup: run by activateOnStartup, when VS Code may still be restoring terminals.
+export var activeBySessionAsync = async (configuration: Configuration, activeSession, isSaveActiveSession = false, forceKeepExistingTerminals = false, isStartup = false) => {
   try {
     if (!configuration) {
       return;
@@ -64,7 +66,7 @@ export var activeBySessionAsync = async (configuration: Configuration, activeSes
       vscode.window.showWarningMessage(constants.notExistAnySpitTerminalAfterFilter.replace("{session}", activeSession));
       return;
     }
-    const { createTerminal, focusTerminal, getCwdPath } = terminalBrowserify.TerminalApi.instance();
+    const { focusTerminal, getCwdPath } = terminalBrowserify.TerminalApi.instance();
     await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Window,
@@ -76,8 +78,13 @@ export var activeBySessionAsync = async (configuration: Configuration, activeSes
           progress.report({ message: "Killing previous terminals..." });
           await killAllTerminal();
         }
-        progress.report({ message: "Validating the configuration file..." });
+        if (isStartup && getExistingTerminalAction(config) !== "duplicate") {
+          progress.report({ message: "Waiting for the restored terminals..." });
+          await waitForRestoredTerminals();
+        }
         const flatActivatedSession = activatedSession.flat();
+        const reused = await prepareExistingTerminals(config, flatActivatedSession, configuration.id, activeSession);
+        progress.report({ message: "Validating the configuration file..." });
         for (let i = 0; i < flatActivatedSession.length; i++) {
           const sessionItem = flatActivatedSession[i];
           // Notes for the Activity Bar only - not a terminal option.
@@ -94,30 +101,17 @@ export var activeBySessionAsync = async (configuration: Configuration, activeSes
           effectiveConfig: config,
           sessionEnvironmentNames,
           rawTerminals: enabledItems.flat(),
-          resolvedTerminals: flatActivatedSession
+          resolvedTerminals: flatActivatedSession,
+          reusedTerminals: new Set(reused.keys())
         });
-        const themeService = new terminalBrowserify.ThemeService(theme);
-        activatedSession.forEach((sessionItem) => {
-          if (Array.isArray(sessionItem)) {
-            progress.report({
-              message: `Initializing the terminal session for "${sessionItem[0].name}"...`
-            });
-            const parentTerminal = createTerminal(
-              themeService,
-              sessionItem[0],
-              { kind: "parent" },
-              noClear
-            );
-            for (let i = sessionItem.length - 1; i >= 1; i--) {
-              progress.report({
-                message: `Initializing the terminal session for "${sessionItem[i].name}"...`
-              });
-              createTerminal(themeService, sessionItem[i], { kind: "children", parentTerminal }, noClear);
-            }
-          } else {
-            progress.report({ message: `Initializing the terminal session for "${sessionItem.name}"...` });
-            createTerminal(themeService, sessionItem, { kind: "standalone" }, noClear);
-          }
+        launchTerminals({
+          session: activatedSession,
+          scopeId: configuration.id,
+          sessionId: activeSession,
+          theme,
+          noClear,
+          reused,
+          onCreate: (item) => progress.report({ message: `Initializing the terminal session for "${item.name}"...` })
         });
         focusTerminal(flatActivatedSession);
         updateStatusBar(activeSession, configuration.isMultiScope ? configuration.label : undefined);

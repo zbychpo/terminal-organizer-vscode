@@ -33,6 +33,15 @@
           "default": false,
           "description": "Keep existing terminals open when a session is executed."
         },
+        "existingTerminalAction": {
+          "enum": [
+            "duplicate",
+            "recreate",
+            "reuse"
+          ],
+          "default": "duplicate",
+          "description": "What to do with an open terminal that matches one of the session's terminals. 'duplicate': create new terminals next to the open ones. 'recreate': close only the matching terminals and create them again. 'reuse': leave the matching terminals as they are and create only the missing ones. Only used when 'keepExistingTerminals' is true."
+        },
         "activateOnStartup": {
           "type": "boolean",
           "default": false,

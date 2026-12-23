@@ -2,7 +2,7 @@ import * as path from 'path';
 
 // Top-level options a folder's sessions.json inherits from the workspace-level
 // one (multiRootMode: "inherit") when it doesn't set them itself.
-export var INHERITABLE_OPTION_KEYS = ["theme", "keepExistingTerminals", "noClear", "joinOperator", "activeEnvironment"];
+export var INHERITABLE_OPTION_KEYS = ["theme", "keepExistingTerminals", "existingTerminalAction", "noClear", "joinOperator", "activeEnvironment"];
 
 var isUnset = (value) => value === undefined || value === null || value === "";
 

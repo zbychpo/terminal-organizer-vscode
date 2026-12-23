@@ -16,6 +16,7 @@ export interface SessionConfiguration {
   active?: string;
   activateOnStartup?: boolean;
   keepExistingTerminals?: boolean;
+  existingTerminalAction?: "duplicate" | "recreate" | "reuse";
   noClear?: boolean;
   joinOperator?: string;
   openNodeOnStart?: string[];

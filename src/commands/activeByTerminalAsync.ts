@@ -10,6 +10,7 @@ import { applyEnvironmentsToTerminals, getSessionEnvironmentNames } from '../uti
 import { applyGlobalJoinOperator } from '../utils/join-operator-merge';
 import { resolveRelativeCwdDeep } from '../utils/scope-merge';
 import { logLaunch } from '../utils/launch-log';
+import { launchTerminals } from '../utils/existing-terminals';
 
 export var activeByTerminalAsync = async (configuration: Configuration, sessionId, terminalArrayIndex, terminalItemName) => {
   try {
@@ -18,7 +19,7 @@ export var activeByTerminalAsync = async (configuration: Configuration, sessionI
       vscode.window.showWarningMessage(constants.selectTerminalToActive);
       return;
     }
-    const { createTerminal, getCwdPath } = terminalBrowserify.TerminalApi.instance();
+    const { getCwdPath } = terminalBrowserify.TerminalApi.instance();
     const config = await configuration.loadEffective();
     const { theme = "default", noClear = false, variable, environments = {}, activeEnvironment = "", joinOperator } = config;
     const sessionEnvironmentNames = getSessionEnvironmentNames(config, sessionId);
@@ -30,7 +31,6 @@ export var activeByTerminalAsync = async (configuration: Configuration, sessionI
       configuration.folderPath,
       configuration.ownsDefaultCwd
     );
-    const themeService = new terminalBrowserify.ThemeService(theme);
     const terminals = Array.isArray(terminal) ? terminal : [terminal];
     for (let i = 0; i < terminals.length; i++) {
       const tm = terminals[i];
@@ -55,16 +55,13 @@ export var activeByTerminalAsync = async (configuration: Configuration, sessionI
         vscode.window.showWarningMessage(constants.groupTerminalWillBeDisabled);
         return;
       }
-      const parentTerminal = createTerminal(themeService, terminals2[0], { kind: "parent" }, noClear);
-      for (let i = terminals2.length - 1; i >= 1; i--) {
-        createTerminal(themeService, terminals2[i], { kind: "children", parentTerminal }, noClear);
-      }
+      launchTerminals({ session: [terminals2], scopeId: configuration.id, sessionId, theme, noClear });
     } else {
       if (terminal.disabled) {
         vscode.window.showWarningMessage(constants.terminalWillBeDisabled);
         return;
       }
-      createTerminal(themeService, terminal, { kind: "standalone" }, noClear);
+      launchTerminals({ session: [terminal], scopeId: configuration.id, sessionId, theme, noClear });
     }
   } catch (error) {
     showErrorMessageWithDetail(constants.activeTerminalFailed, error);

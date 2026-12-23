@@ -45,6 +45,7 @@ import { removeVariableAsync } from './commands/removeVariableAsync';
 import { removeEnvironmentAsync } from './commands/removeEnvironmentAsync';
 import { removeEnvironmentVariableAsync } from './commands/removeEnvironmentVariableAsync';
 import { setActiveEnvironmentAsync } from './commands/setActiveEnvironmentAsync';
+import { copyCommandActivityAsync, sendToCurrentTerminalActivityAsync } from './commands/terminalCommandActivityAsync';
 import { toggleEnvironmentVariableMaskAsync } from './commands/toggleEnvironmentVariableMaskAsync';
 import { runTerminalByNameAsync } from './commands/runTerminalByNameAsync';
 import { saveAsync } from './commands/saveAsync';
@@ -170,18 +171,11 @@ export async function activate(context: vscode.ExtensionContext) {
         await activeByTerminalAsync(configuration, sessionId, terminalArrayIndex, label);
       }
     }),
-    vscode.commands.registerCommand(extCommands.sendToCurrentTerminalActivity, async (sessionTreeItem) => {
-      const { sessionId, terminalArrayIndex, label, description } = sessionTreeItem;
-      const { activeTerminal } = vscode.window;
-      if (activeTerminal) {
-        activeTerminal.sendText(`${description || ""}`, false);
-      } else {
-        await activeByTerminalAsync(await Configuration.resolve(sessionTreeItem), sessionId, terminalArrayIndex, label);
-      }
+    vscode.commands.registerCommand(extCommands.sendToCurrentTerminalActivity, async (terminalTreeItem) => {
+      await sendToCurrentTerminalActivityAsync(terminalTreeItem);
     }),
-    vscode.commands.registerCommand(extCommands.copyCommandActivity, async (sessionTreeItem) => {
-      const { description } = sessionTreeItem;
-      vscode.env.clipboard.writeText(`${description || ""}`);
+    vscode.commands.registerCommand(extCommands.copyCommandActivity, async (terminalTreeItem) => {
+      await copyCommandActivityAsync(terminalTreeItem);
     }),
     vscode.commands.registerCommand(extCommands.importFromNPMActivity, async () => {
       await importAsync("npm");
@@ -295,7 +289,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     const { activateOnStartup = false, active } = await configuration.loadEffective();
     if (activateOnStartup) {
-      await activeBySessionAsync(configuration, active, false, hasActivatedOnStartup);
+      await activeBySessionAsync(configuration, active, false, hasActivatedOnStartup, true);
       hasActivatedOnStartup = true;
     }
   }
