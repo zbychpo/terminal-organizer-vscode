@@ -118,8 +118,19 @@ const launch = (executable: string, dir: string, workspace: string) =>
         });
     });
 
-const check = (action: Action, reports: PhaseReport[], moveToEditor?: string) => {
-    const [, restarted, reloaded] = reports;
+// VS Code occasionally restores a terminal under its process name after a
+// reload. The process survives it, so its id tells which terminal that is.
+// This hides no failure of Terminal Organizer: if it doesn't recognize such a
+// terminal, it creates another one, and there's one too many.
+const withNamesBeforeReload = (reloaded: PhaseReport, before: PhaseReport): PhaseReport => ({
+    ...reloaded,
+    terminals: reloaded.terminals.map((t) => ({ ...t, name: before.terminals.find((b) => b.pid && b.pid === t.pid)?.name ?? t.name }))
+});
+
+const check = (action: Action, recorded: PhaseReport[], moveToEditor?: string) => {
+    const [first, restarted] = recorded;
+    const reloaded = withNamesBeforeReload(recorded[2], restarted);
+    const reports = [first, restarted, reloaded];
     const named = (report: PhaseReport, name: string) => report.terminals.filter((t) => t.name === name);
     // The user's own terminals ("agent" and "manual") are counted, not looked up
     // by name: VS Code restores a terminal of the editor area under its process

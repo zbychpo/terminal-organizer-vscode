@@ -110,5 +110,9 @@ async function runPhase() {
     fs.writeFileSync(file(`report-${phase}.json`), JSON.stringify(report, null, 2));
     fs.writeFileSync(file('phase.txt'), `${phase + 1}`);
     log(`phase ${phase}: reported, leaving`);
-    await vscode.commands.executeCommand(phase === 1 ? 'workbench.action.reloadWindow' : 'workbench.action.quit');
+    try {
+        await vscode.commands.executeCommand(phase === 1 ? 'workbench.action.reloadWindow' : 'workbench.action.quit');
+    } catch {
+        // "Canceled": the window went away before the command could return.
+    }
 }
