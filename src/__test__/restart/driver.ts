@@ -18,7 +18,7 @@ export type PhaseReport = {
     // Terminals opened after this extension was activated: [ms, name].
     openedAt: [number, string][];
 };
-export type Scenario = { configuredNames: string[]; expectedRuns: Record<string, number[]>; moveToEditor?: string };
+export type Scenario = { configuredNames: string[]; expectedRuns: Record<string, number[]>; moveToEditor?: string; renameBeforeReload?: string };
 
 // Only reached when something is wrong: on a busy machine with few cores the
 // shells alone can take most of a minute to start.
@@ -47,7 +47,7 @@ async function runPhase() {
     const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
     const file = (name: string) => path.join(root, name);
     const phase = fs.existsSync(file('phase.txt')) ? Number(fs.readFileSync(file('phase.txt'), 'utf8')) : 0;
-    const { configuredNames, expectedRuns, moveToEditor }: Scenario = JSON.parse(fs.readFileSync(file('scenario.json'), 'utf8'));
+    const { configuredNames, expectedRuns, moveToEditor, renameBeforeReload }: Scenario = JSON.parse(fs.readFileSync(file('scenario.json'), 'utf8'));
     const start = Date.now();
     log(`phase ${phase}: started`);
     const openedAt: [number, string][] = [];
@@ -67,7 +67,9 @@ async function runPhase() {
             return [name, fs.existsSync(runFile) ? (fs.readFileSync(runFile).toString('latin1').match(/x/g) || []).length : 0];
         }));
     const isReady = () =>
-        configuredNames.every((name) => getRuns()[name] >= expectedRuns[name][phase] && vscode.window.terminals.some((t) => t.name === name));
+        configuredNames.every((name) => getRuns()[name] >= expectedRuns[name][phase] &&
+            // Whatever the renamed one is called now, only its process tells.
+            ((phase === 2 && name === renameBeforeReload) || vscode.window.terminals.some((t) => t.name === name)));
 
     // Wait for what's expected, then long enough to notice anything extra
     // (Terminal Organizer itself waits up to 3 s for restored terminals).
@@ -109,6 +111,13 @@ async function runPhase() {
     };
     fs.writeFileSync(file(`report-${phase}.json`), JSON.stringify(report, null, 2));
     fs.writeFileSync(file('phase.txt'), `${phase + 1}`);
+    if (phase === 1 && renameBeforeReload) {
+        vscode.window.terminals.find((t) => t.name === renameBeforeReload)!.show();
+        await sleep(500);
+        await vscode.commands.executeCommand('workbench.action.terminal.renameWithArg', { name: 'renamed' });
+        await sleep(1000);
+        log(`renamed: ${vscode.window.terminals.map((t) => t.name).join(', ')}`);
+    }
     log(`phase ${phase}: reported, leaving`);
     try {
         await vscode.commands.executeCommand(phase === 1 ? 'workbench.action.reloadWindow' : 'workbench.action.quit');

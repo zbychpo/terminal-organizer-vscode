@@ -1,3 +1,7 @@
+## 1.0.34
+
+**Terminals are recognized after Reload Window even without their name.** VS Code occasionally restores a terminal under its process name (e.g. `pwsh`), and then `reuse` and `recreate` created a second one. Terminals launched by the extension are now recognized by their process, also when you renamed them or moved them to the editor area. After a full restart of VS Code, terminals are still matched by name.
+
 ## 1.0.33
 
 - **Several commands in PowerShell:** without a `joinOperator`, a terminal's commands are now joined with `&` only in `cmd.exe`, and with `;` in other shells. Before, `&` was used on Windows in every shell, which is a syntax error in Windows PowerShell.

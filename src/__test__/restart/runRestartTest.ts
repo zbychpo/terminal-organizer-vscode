@@ -76,7 +76,10 @@ const prepare = (dir: string, action: Action, moveToEditor?: string) => {
         configuredNames,
         // The driver waits for exactly what check() expects.
         expectedRuns: Object.fromEntries(configuredNames.map((name) => [name, getExpectedRuns(action, name, moveToEditor)])),
-        moveToEditor
+        moveToEditor,
+        // Stands for VS Code losing the name in a reload, which it does only
+        // occasionally: the terminal has to be recognized by its process.
+        renameBeforeReload: action !== 'duplicate' && !moveToEditor ? 'zz-b' : undefined
     };
     writeJson(path.join(workspace, 'scenario.json'), scenario);
     return workspace;

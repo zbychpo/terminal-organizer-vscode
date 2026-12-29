@@ -4,6 +4,7 @@ import { Configuration } from '../configuration/configuration';
 import { setConfiguredCommandLine } from './command-status';
 import { constants } from './constants';
 import { getLogChannel } from './launch-log';
+import { getTerminalOwner, onDidRestoreTerminalOwner, setTerminalOwner, TerminalOwner } from './terminal-owners';
 import { planWaits, startWhenReady } from './wait-for';
 import { substituteVariablesDeep } from './variable-substitution';
 import { resolveVscodeVariablesDeep } from './vscode-variable-resolver';
@@ -21,16 +22,6 @@ export var existingTerminalActions: ExistingTerminalAction[] = ["duplicate", "re
 export var getExistingTerminalAction = (config): ExistingTerminalAction => {
   const { keepExistingTerminals, existingTerminalAction } = config || {};
   return keepExistingTerminals && existingTerminalActions.includes(existingTerminalAction) ? existingTerminalAction : "duplicate";
-};
-
-// Which configured terminal an open one was launched from. Known only for
-// terminals launched in this window - not for the ones VS Code restored after
-// a restart/reload, or the ones opened by hand.
-export type TerminalOwner = { scopeId: string; sessionId: string; name?: string };
-var owners = new WeakMap<vscode.Terminal, TerminalOwner>();
-export var getTerminalOwner = (terminal: vscode.Terminal) => owners.get(terminal);
-export var setTerminalOwner = (terminal: vscode.Terminal, owner: TerminalOwner) => {
-  owners.set(terminal, owner);
 };
 
 // Pairs a session's terminals with the open ones, one to one. A terminal with
@@ -157,19 +148,20 @@ export var waitForRestoredTerminals = (items: any[], scopeId: string, sessionId:
     const done = () => {
       clearTimeout(quietTimer);
       clearTimeout(maxTimer);
-      listener.dispose();
+      listeners.dispose();
       resolve();
     };
     let quietTimer = setTimeout(done, quietMs);
     const maxTimer = setTimeout(done, maxMs);
-    const listener = vscode.window.onDidOpenTerminal(() => {
+    const onChange = () => {
       if (isComplete()) {
         done();
         return;
       }
       clearTimeout(quietTimer);
       quietTimer = setTimeout(done, quietMs);
-    });
+    };
+    const listeners = vscode.Disposable.from(vscode.window.onDidOpenTerminal(onChange), onDidRestoreTerminalOwner(onChange));
   });
 
 export type LaunchTerminalsParams = {

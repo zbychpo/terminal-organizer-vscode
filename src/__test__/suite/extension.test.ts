@@ -24,7 +24,8 @@ import { Configuration } from '../../configuration/configuration';
 import { TreeProvider } from '../../explorer/tree-provider';
 import { findEnvironmentSource, getLogChannel, logLaunch } from '../../utils/launch-log';
 import { closeSessionActivityAsync, closeTerminalActivityAsync, restartSessionActivityAsync } from '../../commands/runningTerminalsActivityAsync';
-import { findOpenTerminals, getExistingTerminalAction, getTerminalOwner, launchTerminals, matchExistingTerminals, prepareExistingTerminals, waitForRestoredTerminals } from '../../utils/existing-terminals';
+import { findOpenTerminals, getExistingTerminalAction, launchTerminals, matchExistingTerminals, prepareExistingTerminals, waitForRestoredTerminals } from '../../utils/existing-terminals';
+import { getTerminalOwner, onDidRestoreTerminalOwner, setTerminalOwner, trackTerminalOwners } from '../../utils/terminal-owners';
 import { getCommandStatus, isTrackedCommandLine, setCommandStatus, shouldNotify, toFinishedStatus, trackCommandStatus } from '../../utils/command-status';
 import { isPortOpen, parseWaitFor, planWaits } from '../../utils/wait-for';
 import { activeSessionByNameAsync } from '../../commands/activeSessionByNameAsync';
@@ -39,6 +40,10 @@ import { applyGlobalVariables, mergeScopeConfigurations, resolveRelativeCwdDeep 
 
 const EXTENSION_ID = 'zbigniewpowroznik.terminal-organizer-vscode';
 const LATEST_SCHEMA_URI = 'terminal-organizer-vscode-schema:/v11/terminal-organizer-vscode.json';
+
+// On a busy machine VS Code sometimes replaces a new terminal's name with its
+// process name (e.g. "powershell"), so tests look for the name it was created with.
+const createdName = (terminal: vscode.Terminal) => terminal.creationOptions.name ?? terminal.name;
 
 suite('Terminal Organizer Extension Test Suite', () => {
     vscode.window.showInformationMessage('Start all tests.');
@@ -1083,7 +1088,7 @@ suite('Terminal Organizer Extension Test Suite', () => {
     });
 
     test('existingTerminalAction with real terminals: reuse creates only the missing ones, recreate replaces only the matching ones', async () => {
-        const named = (name: string) => vscode.window.terminals.filter((t) => t.name === name);
+        const named = (name: string) => vscode.window.terminals.filter((t) => createdName(t) === name);
         const waitFor = async (condition: () => boolean, message: string) => {
             for (let i = 0; i < 100 && !condition(); i++) {
                 await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1118,7 +1123,7 @@ suite('Terminal Organizer Extension Test Suite', () => {
             assert.strictEqual((await activate('duplicate')).length, 3);
             await waitFor(() => named('zz-a').length === 2, 'duplicate creates another one');
         } finally {
-            vscode.window.terminals.filter((t) => t.name.startsWith('zz-')).forEach((t) => t.dispose());
+            vscode.window.terminals.filter((t) => createdName(t).startsWith('zz-')).forEach((t) => t.dispose());
         }
     }).timeout(30000);
 
@@ -1190,13 +1195,13 @@ suite('Terminal Organizer Extension Test Suite', () => {
         await withSessionsFile(content, async (configuration, file) => {
             try {
                 await activeAsync({ scopeId: configuration.id });
-                const isDone = () => vscode.window.terminals.some((t) => t.name === 'zz-only') && JSON.parse(fs.readFileSync(file, 'utf8') || '{}').active === 'dev';
+                const isDone = () => vscode.window.terminals.some((t) => createdName(t) === 'zz-only') && JSON.parse(fs.readFileSync(file, 'utf8') || '{}').active === 'dev';
                 for (let i = 0; i < 100 && !isDone(); i++) {
                     await new Promise((resolve) => setTimeout(resolve, 50));
                 }
                 assert.ok(isDone(), 'the session is launched and saved as active');
             } finally {
-                vscode.window.terminals.filter((t) => t.name === 'zz-only').forEach((t) => t.dispose());
+                vscode.window.terminals.filter((t) => createdName(t) === 'zz-only').forEach((t) => t.dispose());
             }
         });
     });
@@ -1215,7 +1220,7 @@ suite('Terminal Organizer Extension Test Suite', () => {
     });
 
     test('Restart/Close Session act only on the session\'s own terminals, and the tree marks the open ones', async () => {
-        const names = () => vscode.window.terminals.map((t) => t.name).filter((name) => name.startsWith('zz-')).sort();
+        const names = () => vscode.window.terminals.map((t) => createdName(t)).filter((name) => name.startsWith('zz-')).sort();
         const waitForNames = async (expected: string[], message: string) => {
             for (let i = 0; i < 100 && names().join() !== expected.join(); i++) {
                 await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1241,7 +1246,7 @@ suite('Terminal Organizer Extension Test Suite', () => {
 
                 await restartSessionActivityAsync(item);
                 await waitForNames(['zz-agent', 'zz-api', 'zz-web'], 'a session that is not running is just launched');
-                const first = vscode.window.terminals.find((t) => t.name === 'zz-api')!;
+                const first = vscode.window.terminals.find((t) => createdName(t) === 'zz-api')!;
                 const marks = await descriptions();
                 assert.strictEqual(marks['zz-api'], '● cmd');
                 assert.ok(marks.dev.startsWith('● 2/3 · '), marks.dev);
@@ -1257,7 +1262,7 @@ suite('Terminal Organizer Extension Test Suite', () => {
                 await closeSessionActivityAsync(item);
                 await waitForNames(['zz-agent'], 'only the session is closed');
             } finally {
-                vscode.window.terminals.filter((t) => t.name.startsWith('zz-')).forEach((t) => t.dispose());
+                vscode.window.terminals.filter((t) => createdName(t).startsWith('zz-')).forEach((t) => t.dispose());
             }
         });
     }).timeout(40000);
@@ -1268,10 +1273,10 @@ suite('Terminal Organizer Extension Test Suite', () => {
         }
         assert.ok(isDone(), message);
     };
-    const disposeTestTerminals = () => vscode.window.terminals.filter((t) => t.name.startsWith('zz-')).forEach((t) => t.dispose());
+    const disposeTestTerminals = () => vscode.window.terminals.filter((t) => createdName(t).startsWith('zz-')).forEach((t) => t.dispose());
     const launch = (session: any[], params = {}) => {
         launchTerminals({ session, scopeId: 'zz-scope', sessionId: 'zz', theme: 'default', noClear: true, ...params });
-        return (name: string) => vscode.window.terminals.find((t) => t.name === name)!;
+        return (name: string) => vscode.window.terminals.find((t) => createdName(t) === name)!;
     };
     // Resolves with the port of a server that accepts connections.
     const listen = (port = 0) => new Promise<net.Server>((resolve, reject) => {
@@ -1424,12 +1429,12 @@ suite('Terminal Organizer Extension Test Suite', () => {
         assert.ok((await vscode.commands.getCommands(true)).includes('terminal-organizer-vscode.active-session-by-name'));
         const content = { active: 'default', noClear: true, sessions: { default: [{ name: 'zz-no' }], dev: [{ name: 'zz-dev' }] } };
         await withSessionsFile(content, async (_configuration, file) => {
-            const names = () => vscode.window.terminals.map((t) => t.name).filter((n) => n.startsWith('zz-')).sort().join();
+            const names = () => vscode.window.terminals.map((t) => createdName(t)).filter((n) => n.startsWith('zz-')).sort().join();
             try {
                 vscode.window.createTerminal('zz-agent');
                 await activeSessionByNameAsync({ session: 'nope' });
                 await activeSessionByNameAsync({ session: 'dev', project: 'nope' });
-                assert.strictEqual(names(), 'zz-agent', 'an unknown session or project launches nothing');
+                await waitUntil(() => names() === 'zz-agent', 'an unknown session or project launches nothing');
                 await activeSessionByNameAsync({ session: 'dev', keepExistingTerminals: true });
                 await waitUntil(() => names() === 'zz-agent,zz-dev', 'the other terminal is kept');
                 assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).active, 'dev');
@@ -1557,10 +1562,56 @@ suite('Terminal Organizer Extension Test Suite', () => {
         }
     }).timeout(40000);
 
+    test('After a reload a terminal is recognized by its process, after a restart it is not', async () => {
+        const values = new Map<string, any>();
+        const state = { get: (key: string) => values.get(key), update: async (key: string, value: any) => void values.set(key, value), keys: () => [...values.keys()] } as vscode.Memento;
+        const owner = { scopeId: 'zz-scope', sessionId: 'zz', name: 'zz-configured' };
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const terminal = vscode.window.createTerminal({ name: 'zz-lost-name' });
+        const launched = vscode.window.createTerminal({ name: 'zz-launched' });
+        const trackers: vscode.Disposable[] = [];
+        try {
+            const pid = (await terminal.processId)!;
+            const saved = { hostPid: 1, terminals: [{ pid, ...owner }] };
+            values.set('terminalOwners', saved);
+            trackers.push(trackTerminalOwners(state, 2));
+            await sleep(300);
+            assert.strictEqual(getTerminalOwner(terminal), undefined, 'another VS Code process: a restart');
+            trackers.pop()!.dispose();
+
+            values.set('terminalOwners', saved);
+            const waiting = waitForRestoredTerminals([{ name: owner.name }], owner.scopeId, owner.sessionId, 10000, 20000);
+            const start = Date.now();
+            const restored = new Promise<vscode.Terminal>((resolve) => trackers.push(onDidRestoreTerminalOwner(resolve)));
+            trackers.push(trackTerminalOwners(state, 1));
+            assert.strictEqual(await restored, terminal);
+            assert.deepStrictEqual(getTerminalOwner(terminal), owner);
+            await waiting;
+            assert.ok(Date.now() - start < 8000, 'the startup wait ends once it is recognized');
+
+            // Saved for the next reload: both, and only the open ones.
+            setTerminalOwner(launched, { ...owner, name: 'zz-launched' });
+            const launchedPid = await launched.processId;
+            await sleep(800);
+            assert.deepStrictEqual(values.get('terminalOwners').terminals.map((t: any) => t.pid).sort(), [pid, launchedPid].sort());
+            terminal.dispose();
+            await sleep(1500);
+            assert.deepStrictEqual(values.get('terminalOwners'), { hostPid: 1, terminals: [{ pid: launchedPid, ...owner, name: 'zz-launched' }] });
+        } finally {
+            trackers.forEach((tracker) => tracker.dispose());
+            terminal.dispose();
+            launched.dispose();
+        }
+    });
+
     test('Waiting for restored terminals ends as soon as all of the session are open', async () => {
         const items = [{ name: 'zz-restored-a' }, { name: 'zz-restored-b' }];
         const opened: vscode.Terminal[] = [];
-        const open = (name: string) => opened.push(vscode.window.createTerminal({ name }));
+        const open = (name: string) => {
+            const terminal = vscode.window.createTerminal({ name });
+            setTerminalOwner(terminal, { scopeId: 'zz-scope', sessionId: 'zz', name });
+            opened.push(terminal);
+        };
         // Quiet and maximum times far above what the early end takes.
         const measure = async (quietMs: number) => {
             const start = Date.now();

@@ -4,6 +4,7 @@ import { activeAsync } from './commands/activeAsync';
 import { activeBySessionAsync } from './commands/activeBySessionAsync';
 import { activeSessionByNameAsync } from './commands/activeSessionByNameAsync';
 import { onDidChangeCommandStatus, trackCommandStatus } from './utils/command-status';
+import { onDidRestoreTerminalOwner, trackTerminalOwners } from './utils/terminal-owners';
 import { activeByTerminalAsync } from './commands/activeByTerminalAsync';
 import { activeMultipleSessionsAsync } from './commands/activeMultipleSessionsAsync';
 import { addSessionAsync } from './commands/addSessionAsync';
@@ -60,6 +61,7 @@ import { extCommands, ACTIVITY_VIEW_ID, sysCommands, constants } from './utils/c
 
 export async function activate(context: vscode.ExtensionContext) {
   setEditTextStorageUri(context.globalStorageUri);
+  context.subscriptions.push(trackTerminalOwners(context.workspaceState));
   await Configuration.initialize();
   registerSchemaProvider(context);
   context.subscriptions.push(
@@ -316,6 +318,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.window.onDidOpenTerminal(onTerminalsChange),
     vscode.window.onDidCloseTerminal(onTerminalsChange),
     onDidChangeCommandStatus(onTerminalsChange),
+    onDidRestoreTerminalOwner(onTerminalsChange),
     { dispose: () => clearTimeout(terminalsTimer) }
   );
   // Each project (scope) is migrated and auto-activated on its own. Only the
