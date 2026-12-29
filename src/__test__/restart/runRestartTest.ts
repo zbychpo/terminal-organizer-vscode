@@ -24,11 +24,6 @@ const LAUNCH_TIMEOUT = 270000;
 // Every window starts several shells, too much at once for a small CI machine.
 const maxParallel = os.availableParallelism() >= 8 ? 4 : 2;
 
-// Known limitation: a configured terminal moved to the editor area loses its
-// name in a restart, so it's created once more. If this fails with 1 run,
-// VS Code now keeps the name: update the README.
-const getExpectedRuns = (action: Action, name: string, moveToEditor?: string) =>
-    expectedRuns[action].map((runs, phase) => runs + (name === moveToEditor && phase > 0 ? 1 : 0));
 
 const writeJson = (file: string, value: unknown) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -75,7 +70,7 @@ const prepare = (dir: string, action: Action, moveToEditor?: string) => {
     const scenario: Scenario = {
         configuredNames,
         // The driver waits for exactly what check() expects.
-        expectedRuns: Object.fromEntries(configuredNames.map((name) => [name, getExpectedRuns(action, name, moveToEditor)])),
+        expectedRuns: Object.fromEntries(configuredNames.map((name) => [name, expectedRuns[action]])),
         moveToEditor,
         // Stands for VS Code losing the name in a reload, which it does only
         // occasionally: the terminal has to be recognized by its process.
@@ -146,9 +141,9 @@ const check = (action: Action, recorded: PhaseReport[], moveToEditor?: string) =
             // "duplicate" is the control: it proves the terminals were restored at all.
             const expected = action === 'duplicate' ? phase + 1 : 1;
             assert.strictEqual(named(report, name).length, expected, `${when}: open "${name}" terminals`);
-            assert.strictEqual(report.runs[name], getExpectedRuns(action, name, moveToEditor)[phase], `${when}: runs of "${name}"`);
+            assert.strictEqual(report.runs[name], expectedRuns[action][phase], `${when}: runs of "${name}"`);
         });
-        assert.strictEqual(others(report).length, moveToEditor && phase > 0 ? 3 : 2, `${when}: the user's own terminals are kept`);
+        assert.strictEqual(others(report).length, 2, `${when}: the user's own terminals are kept`);
         assert.strictEqual(report.editorTerminals.length, moveToEditor ? 2 : 1, `${when}: terminals stay in the editor area`);
     });
     // Processes survive a reload, so their ids tell which terminals were left alone.

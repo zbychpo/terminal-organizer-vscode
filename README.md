@@ -328,7 +328,7 @@ By default, activating a session closes every open terminal first. With `keepExi
 
 - Terminals that don't match, such as a coding agent running in the editor area, are never touched.
 - A terminal launched in the current window matches only the project, session and terminal it was launched from, even if you renamed or moved it. This also works after **Reload Window**. Any other terminal (restored after a restart of VS Code, or opened by hand) matches **by name**, so give your configured terminals distinctive names. A configured terminal without a `name` never matches.
-- VS Code restores a terminal from the **editor area** under its process name (e.g. `powershell`) after a restart. A configured terminal you moved there is therefore not recognized, and a new one is created next to it.
+- A configured terminal you moved to the **editor area** is recognized after a restart too, unless you renamed it. VS Code can lose its name again in a window reload. It comes back when you switch to that terminal, so do that before the next restart.
 - `recreate` stops whatever is running in the matching terminals, and creates them in their usual place even if you had moved them.
 - With `reuse`, a split-terminal group that is only partly open gets its missing terminals split off an open one.
 - On startup, `recreate` and `reuse` first wait for VS Code to restore the session's terminals. If some are missing, this takes half a second longer, at most 3 seconds.

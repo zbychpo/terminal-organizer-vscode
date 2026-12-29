@@ -1,3 +1,7 @@
+## 1.0.35
+
+**Terminals moved to the editor area are recognized after a restart.** VS Code didn't save the name of a moved terminal, so `reuse` and `recreate` created a second one. The extension now makes VS Code save it. Terminals you opened by hand or renamed are left alone.
+
 ## 1.0.34
 
 **Terminals are recognized after Reload Window even without their name.** VS Code occasionally restores a terminal under its process name (e.g. `pwsh`), and then `reuse` and `recreate` created a second one. Terminals launched by the extension are now recognized by their process, also when you renamed them or moved them to the editor area. After a full restart of VS Code, terminals are still matched by name.

@@ -87,7 +87,8 @@ async function runPhase() {
             vscode.window.terminals.find((t) => t.name === moveToEditor)!.show();
             await sleep(500);
             await vscode.commands.executeCommand('workbench.action.terminal.moveToEditor');
-            await sleep(500);
+            // Terminal Organizer now gives it its name again.
+            await sleep(2000);
             log('moved to the editor area');
         }
         // Terminals the user opened by hand. VS Code only restores terminals

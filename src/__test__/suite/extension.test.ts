@@ -25,6 +25,7 @@ import { TreeProvider } from '../../explorer/tree-provider';
 import { findEnvironmentSource, getLogChannel, logLaunch } from '../../utils/launch-log';
 import { closeSessionActivityAsync, closeTerminalActivityAsync, restartSessionActivityAsync } from '../../commands/runningTerminalsActivityAsync';
 import { findOpenTerminals, getExistingTerminalAction, launchTerminals, matchExistingTerminals, prepareExistingTerminals, waitForRestoredTerminals } from '../../utils/existing-terminals';
+import { keepEditorTerminalNames } from '../../utils/editor-terminal-names';
 import { getTerminalOwner, onDidRestoreTerminalOwner, setTerminalOwner, trackTerminalOwners } from '../../utils/terminal-owners';
 import { getCommandStatus, isTrackedCommandLine, setCommandStatus, shouldNotify, toFinishedStatus, trackCommandStatus } from '../../utils/command-status';
 import { isPortOpen, parseWaitFor, planWaits } from '../../utils/wait-for';
@@ -1603,6 +1604,42 @@ suite('Terminal Organizer Extension Test Suite', () => {
             launched.dispose();
         }
     });
+
+    test('A launched terminal moved to the editor area gets its name again, other ones do not', async () => {
+        const commands = vscode.commands as any;
+        const { executeCommand } = commands;
+        const renamed: string[] = [];
+        commands.executeCommand = (command: string, ...args: any[]) => {
+            if (command === 'workbench.action.terminal.renameWithArg') {
+                renamed.push(`${createdName(vscode.window.activeTerminal!)} -> ${args[0].name}`);
+            }
+            return executeCommand.call(commands, command, ...args);
+        };
+        const tracker = keepEditorTerminalNames();
+        const move = async (name: string, owner?: string) => {
+            const terminal = vscode.window.createTerminal({ name });
+            if (owner) {
+                setTerminalOwner(terminal, { scopeId: 'zz-scope', sessionId: 'zz', name: owner });
+            }
+            await terminal.processId;
+            terminal.show();
+            await waitUntil(() => vscode.window.activeTerminal === terminal, `${name} is active`);
+            await executeCommand.call(commands, 'workbench.action.terminal.moveToEditor');
+            await waitUntil(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTerminal && vscode.window.activeTerminal === terminal, `${name} is in the editor area`);
+            await new Promise((resolve) => setTimeout(resolve, 700));
+        };
+        try {
+            await move('zz-by-hand');
+            await move('zz-user-name', 'zz-configured');
+            assert.deepStrictEqual(renamed, []);
+            await move('zz-launched', 'zz-launched');
+            assert.deepStrictEqual(renamed, ['zz-launched -> zz-launched']);
+        } finally {
+            tracker.dispose();
+            Object.assign(commands, { executeCommand });
+            disposeTestTerminals();
+        }
+    }).timeout(40000);
 
     test('Waiting for restored terminals ends as soon as all of the session are open', async () => {
         const items = [{ name: 'zz-restored-a' }, { name: 'zz-restored-b' }];
