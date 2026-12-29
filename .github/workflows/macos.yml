@@ -21,3 +21,14 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run build:webext
       - run: npm test
+
+  # Real VS Code restarts and reloads (existingTerminalAction).
+  test-restart:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:restart

@@ -98,6 +98,8 @@ const launch = (executable: string, dir: string, workspace: string) =>
             workspace,
             `--user-data-dir=${path.join(dir, 'user-data')}`,
             `--extensions-dir=${path.join(dir, 'extensions')}`,
+            // No questions from the system's keychain.
+            '--use-inmemory-secretstorage',
             '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', '--disable-updates',
             ...(process.platform === 'linux' ? ['--no-sandbox'] : [])
         ];
@@ -148,7 +150,9 @@ const check = (action: Action, reports: PhaseReport[], moveToEditor?: string) =>
 
 const runScenario = async (executable: string, action: Action, moveToEditor?: string) => {
     const title = moveToEditor ? `${action}, "${moveToEditor}" moved to the editor area` : action;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `to-restart-${action}-`));
+    // Short, because macOS allows only 103 characters in the path of the socket
+    // VS Code creates in the profile, and its temp folder alone takes about 50.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'to-rt-'));
     const workspace = prepare(dir, action, moveToEditor);
     const reports: PhaseReport[] = [];
     try {
